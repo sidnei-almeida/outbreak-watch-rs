@@ -129,7 +129,7 @@ th.name, td.name { text-align: left; }
 tbody tr { transition: background-color 0.12s; } tbody tr[aria-selected] { cursor: pointer; } tbody tr[aria-selected]:hover { background: var(--raised); }
 tbody tr[aria-selected="true"] { background: var(--yellow) !important; color: var(--black); } tr[aria-selected="true"] :is(small, .move, .arrow, td) { color: var(--black) !important; } tr[aria-selected="true"] .gauge .off { fill: #c79b00; } tr[aria-selected="true"] .gauge .on, tr[aria-selected="true"] .mark path:only-child[fill="#ffffff"] { fill: var(--black); }
 td.name { max-width: calc(170 * var(--u)); width: 40%; overflow: hidden; text-overflow: ellipsis; font-weight: 500; } td.name small { display: block; color: var(--muted); font-weight: 400; font-size: calc(11.5 * var(--u)); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; }
-td.name .mark { margin-right: 7px; } td.name button { font-weight: inherit; } .dot { display: inline-block; margin-right: calc(9 * var(--u)); }
+td.name > span { display: flex; align-items: center; min-width: 0; } td.name .mark { flex: none; margin-right: 7px; } td.name button { font-weight: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; } .dot { display: inline-block; margin-right: calc(9 * var(--u)); }
 .chance-bar { display: inline-grid; grid-template-columns: calc(50 * var(--u)) calc(38 * var(--u)); align-items: center; gap: calc(7 * var(--u)); font-weight: 500; } .chance-bar .gauge { width: 100%; height: calc(9 * var(--u)); }
 td.rate { color: var(--soft); } .spark { display: block; flex-shrink: 0; fill: #5c5c5c; } .spark .new { fill: var(--white); } td .spark { margin-left: auto; }
 .empty { padding: 20px; text-align: center; color: var(--muted); }

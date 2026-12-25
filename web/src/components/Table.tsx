@@ -12,7 +12,7 @@ type RowProps<T> = { row: T; on: boolean; columns: Column<T>[]; onSelect?: (id: 
 const Row = memo(function Row<T extends Named>({ row, on, columns, onSelect, mark }: RowProps<T>) {
   return (
     <tr data-row={row.id} aria-selected={onSelect && on} onClick={() => onSelect?.(row.id)}>
-      <td className="name">{mark?.(row)}{onSelect ? <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(row.id); }}>{row.name}</button> : row.name}<small>{row.within}</small></td>
+      <td className="name"><span>{mark?.(row)}{onSelect ? <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(row.id); }}>{row.name}</button> : row.name}</span><small>{row.within}</small></td>
       {columns.map((c) => <td key={c.key} className={c.className ?? c.key}>{c.cell(row)}</td>)}
     </tr>
   );
