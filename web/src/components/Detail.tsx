@@ -53,7 +53,7 @@ export function Detail({ disease, level, place, outlook, alert, lead, onClear, o
           extra={(i) => [...(course.probable ? [["Prováveis", count(course.probable[i])] as [string, string]] : []), ["Mortes", count(course.deaths[i])]]}
         />
       ) : <div className="chart waiting">{weekly.failed ? "Não consegui carregar o histórico. Escolha o local de novo." : "Carregando histórico"}</div>}
-      {course && !weekly.failed && <><h3>{rare ? "Casos por mês no estado inteiro" : "Casos por mês"}</h3><MonthGrid first={course.first} cases={course.cases} lastComplete={lastComplete} /></>}
+      {course && !weekly.failed && <><h3>{rare ? "Casos por mês no estado inteiro" : "Casos por mês"}</h3><MonthGrid first={course.first} cases={course.cases} lastComplete={lastComplete} waits={!rare && !weekly.answer} /></>}
     </Scroll></section>
   );
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, epiWeek, longDate } from "@/lib/format";
 import { lede, ledeOf } from "@/lib/lede";
-import { groundOf, levelOf, localsOf } from "@/lib/local";
+import { groundOf, isChosen, levelOf, localsOf } from "@/lib/local";
 import { DISEASE } from "@/lib/scales";
 import { allAlerts, alertsOf, type Alert, type AllScores } from "@/lib/situation";
 import type { Disease, Level, Snapshot } from "@/lib/types";
@@ -30,15 +30,19 @@ export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores 
   const move = useCallback((next: (old: Focus) => Partial<Focus>) => setFocus((old) => { const now = { ...old, ...next(old) }, place = now.place === null ? null : groundOf(data, now.place); return { ...now, place, level: place === null ? now.level : levelOf(place) }; }), [data]);
   const change = useCallback((next: Partial<Focus>) => move(() => next), [move]);
   // The same place again, or nothing, clears the choice.
-  const choose = useCallback((id: number | null) => move((old) => ({ place: id !== null && old.place === groundOf(data, id) ? null : id })), [move, data]);
+  const choose = useCallback((id: number | null) => move((old) => ({ place: id !== null && isChosen(data, id, old.place) ? null : id })), [move, data]);
   // A click on the empty parts of the screen clears the choice, and so does Escape.
   const chosen = focus.place !== null;
   useEffect(() => {
     if (!chosen) return;
-    const away = (e: MouseEvent) => { if (!(e.target as Element).closest(".panel, .map, button, a, input, label, .sheet")) choose(null); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") choose(null); };
+    // What closes a list that is open does only that.
+    let list = false;
+    const look = () => { list = !!document.querySelector(".sheet"); };
+    const away = (e: MouseEvent) => { if (!list && !(e.target as Element).closest(".panel, .map, button, a, input, label, .sheet")) choose(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !list) choose(null); };
+    document.addEventListener("pointerdown", look, true); document.addEventListener("keydown", look, true);
     document.addEventListener("click", away); document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("click", away); document.removeEventListener("keydown", key); };
+    return () => { document.removeEventListener("pointerdown", look, true); document.removeEventListener("keydown", look, true); document.removeEventListener("click", away); document.removeEventListener("keydown", key); };
   }, [chosen, choose]);
   const alerts = useMemo(() => allAlerts(data, scores), [data, scores]);
   // Dengue is known by municipality and the others by region, so each one opens on the map that its forecast is for.

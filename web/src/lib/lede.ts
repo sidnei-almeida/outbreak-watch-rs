@@ -24,8 +24,8 @@ export function lede(disease: Disease, [now, before]: Tally, alerts: Alert[]): {
 }
 
 /** The same for one place. Mpox is only told by macroregion and year. */
-export function ledeOf({ d, place, alerts }: Local, year: number): { way: -1 | 0 | 1; start: string; text: string; places: string } {
+export function ledeOf({ d, place, alerts, lent }: Local, year: number): { way: -1 | 0 | 1; start: string; text: string; places: string } {
   const said = alerts[0] && !alerts[0].reason.startsWith("Casos foram") ? `${alerts[0].reason.replace(" em 4 semanas", "")}.` : place.chance === null ? "" : `Chance de ${DISEASE[d].event}: ${percent(place.chance)}.`;
   if (d === "mpox") return { way: 0, start: alerts.length ? "Em alerta" : "Sem alertas", text: `${counted(d, place.years?.[year] ?? 0)} em ${year} na macrorregião ${place.name}.`, places: said };
-  return { ...lede(d, place.tally, []), places: said };
+  return { ...lede(d, place.tally, []), places: lent && said ? `Na região, ${said[0].toLowerCase()}${said.slice(1)}` : said };
 }

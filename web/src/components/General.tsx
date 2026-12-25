@@ -10,6 +10,7 @@ import { DISEASE, GRADE, heat, onScale, OVER, RISK, TONES, VIRUS } from "@/lib/s
 import { smooth } from "@/lib/smooth";
 import { alertsOf, placesOf, skillOf, type Alert, type AllScores, type Grade, type Place } from "@/lib/situation";
 import type { Course, Disease, Outlook, PlaceCourses, Snapshot, Virus } from "@/lib/types";
+import type { usePlace } from "@/lib/useAsked";
 import { Mark, Tallies } from "./Alerts";
 import { Confidence, Fact, Gauge, HeatRuler, Move, Ruler } from "./brand";
 import { dates, useGlide } from "./charts";
@@ -36,22 +37,25 @@ function seasonOf(outlook: Outlook, since = 0): { parts: number[]; peak: number;
 }
 
 type Row = { d: Disease; outlook: Outlook; alerts: Alert[]; way: number; season: ReturnType<typeof seasonOf>; top: { name: string; chance: number } | null; skill: ReturnType<typeof skillOf>; /** Mpox in a place, which is only counted by year. */ years?: Record<number, number> };
+/** How the numbers of a chosen place are coming. */
+type Asked = { waits: boolean; failed: boolean };
+const FAILED = "Não consegui carregar este lugar. Escolha de novo.";
 const EMPTY: Course = { first: START, cases: [], deaths: [] };
 
 /** The seven diseases side by side: how each one is going, when it usually comes, and which regions have more than one to worry about. With a place chosen, all of it is about that place. */
 export function General({ data, scores, alerts: all, place, locals, local, onChoose, onOpen }: {
-  data: Snapshot; scores: AllScores; alerts: Alert[]; place: number | null; locals: Local[] | null; local: { answer?: PlaceCourses; last?: PlaceCourses }; onChoose: (id: number | null) => void; onOpen: (disease: Disease, place?: number) => void;
+  data: Snapshot; scores: AllScores; alerts: Alert[]; place: number | null; locals: Local[] | null; local: ReturnType<typeof usePlace>; onChoose: (id: number | null) => void; onOpen: (disease: Disease, place?: number) => void;
 }) {
-  const regions = useMemo(() => regionsOf(data, scores), [data, scores]), answer = locals ? (local.answer ?? local.last) : undefined, region = place === null ? null : regionOf(data, place);
+  const regions = useMemo(() => regionsOf(data, scores), [data, scores]), answer = locals ? (local.answer ?? local.last) : undefined, failed = !!locals && local.failed, waits = !!locals && !local.answer && !failed, region = place === null ? null : regionOf(data, place);
   const rows = useMemo<Row[]>(() => DISEASES.map((d) => {
     const whole = data.diseases[d], own = locals?.find((l) => l.d === d), rare = d === "mpox", alerts = own?.alerts ?? all.filter((a) => a.disease === d), skill = skillOf(d, scores);
     if (own) {
-      const outlook = { ...whole, tally: own.place.tally, state: answer?.courses[d] ?? EMPTY }, chance = own.place.chance;
-      return { d, outlook, alerts, way: rare ? 0 : lede(d, outlook.tally, alerts).way, season: rare ? null : seasonOf(outlook, DISEASE[d].usual), top: chance === null ? null : { name: DISEASE[d].event, chance }, skill, years: rare ? own.place.years : undefined };
+      const outlook = { ...whole, tally: own.place.tally, state: answer ? (answer.courses[d] ?? EMPTY) : failed ? EMPTY : whole.state }, chance = own.place.chance;
+      return { d, outlook, alerts, way: rare ? 0 : lede(d, outlook.tally, alerts).way, season: rare ? null : seasonOf(outlook, DISEASE[d].usual), top: chance === null ? null : { name: `${DISEASE[d].event}${own.lent ? " na região" : ""}`, chance }, skill, years: rare ? own.place.years : undefined };
     }
     const best = placesOf(data, d, "region", scores).reduce((a, b) => ((b.chance ?? -1) > (a.chance ?? -1) ? b : a));
     return { d, outlook: whole, alerts, way: lede(d, whole.tally, alerts).way, season: seasonOf(whole, DISEASE[d].usual), top: best.chance === null ? null : { name: best.name, chance: best.chance }, skill };
-  }), [data, scores, all, locals, answer]), alerts = rows.flatMap((r) => r.alerts);
+  }), [data, scores, all, locals, answer, failed]), alerts = rows.flatMap((r) => r.alerts);
   const month = Number(addDays(data.lastWeek, 6).slice(5, 7)) - 1, up = rows.filter((r) => r.way > 0), deaths = [...rows].sort((a, b) => b.outlook.tally[4] - a.outlook.tally[4]);
   // Of the counts that are large enough for a percentage to mean something.
   const fastest = rows.filter((r) => r.outlook.tally[0] >= 10 && r.outlook.tally[0] > r.outlook.tally[1]).sort((a, b) => b.outlook.tally[0] / (b.outlook.tally[1] || 0.5) - a.outlook.tally[0] / (a.outlook.tally[1] || 0.5))[0];
@@ -60,23 +64,23 @@ export function General({ data, scores, alerts: all, place, locals, local, onCho
     <div className="general">
       <dl className="facts">
         <Fact label="Doenças subindo" value={count(up.length)}>{up.length ? list(up.map((r) => DISEASE[r.d].name)) : "Nenhuma agora"}</Fact>
-        <Fact label="Alertas" disc={String(alerts.length)}><Tallies alerts={alerts} /></Fact>
+        <Fact label={place !== null && place !== region ? "Alertas, com os da região" : "Alertas"} disc={String(alerts.length)}><Tallies alerts={alerts} /></Fact>
         <Fact label="Maior alta em 4 semanas" value={<span className="word">{fastest ? DISEASE[fastest.d].name : "Nenhuma"}</span>}>{fastest && <><Move now={fastest.outlook.tally[0]} before={fastest.outlook.tally[1]} /> {count(fastest.outlook.tally[1])} → {count(fastest.outlook.tally[0])}</>}</Fact>
-        <Fact label="Próxima época de pico" value={<span className="word">{next.length ? LONG[next[0].peak] : "–"}</span>}>{next.length ? list(next.map((n) => DISEASE[n.d].name)) : "Faltam anos para comparar"}</Fact>
+        <Fact label="Próxima época de pico" value={<span className="word" aria-busy={waits}>{next.length ? LONG[next[0].peak] : "–"}</span>}><span aria-busy={waits}>{failed ? "Não carregou" : next.length ? list(next.map((n) => DISEASE[n.d].name)) : "Faltam anos para comparar"}</span></Fact>
         <Fact label="Mortes em 12 meses" value={count(total(rows.map((r) => r.outlook.tally[4])))}>{deaths[0].outlook.tally[4] ? `${DISEASE[deaths[0].d].name}: ${count(deaths[0].outlook.tally[4])}` : "Nenhuma nos registros"}</Fact>
       </dl>
       <Together regions={regions} place={region} onChoose={onChoose} />
-      <Compare rows={rows} lastWeek={data.lastWeek} onOpen={onOpen} />
-      <Seasons rows={rows} month={month} onOpen={onOpen} />
-      <Wards data={data} own={locals ? (answer?.wards ?? null) : undefined} onOpen={onOpen} />
+      <Compare rows={rows} lastWeek={data.lastWeek} own={!!locals} waits={waits} failed={failed} onOpen={onOpen} />
+      <Seasons rows={rows} month={month} waits={waits} failed={failed} onOpen={onOpen} />
+      <Wards data={data} own={failed ? null : answer?.wards} waits={waits} onOpen={onOpen} />
       <Regions regions={regions} place={region} onChoose={onChoose} onOpen={onOpen} />
     </div>
   );
 }
 
 /** One row for each disease, all over the same weeks. The sizes are too far apart for one scale, so each row has its own and says its peak. */
-function Compare({ rows, lastWeek, onOpen }: { rows: Row[]; lastWeek: string; onOpen: (disease: Disease) => void }) {
-  const year = Number(lastWeek.slice(0, 4)), [weeks, setWeeks] = useState<"52" | "156" | "9999">("156"), [over, setOver] = useState<number | null>(null), { show, hide, tip } = useTip();
+function Compare({ rows, lastWeek, own, waits, failed, onOpen }: { rows: Row[]; lastWeek: string; /** All of it is about a chosen place. */ own: boolean; onOpen: (disease: Disease) => void } & Asked) {
+  const year = epiWeek(rows.find((r) => r.d === "mpox")!.outlook.lastComplete).year, [weeks, setWeeks] = useState<"52" | "156" | "9999">("156"), [over, setOver] = useState<number | null>(null), { show, hide, tip } = useTip();
   const all = weeksBetween(START, lastWeek) + 1, length = Math.min(all, Number(weeks)), first = addWeeks(START, all - length);
   const runs = useMemo(() => rows.map(({ outlook: { state, lastComplete } }) => { const from = weeksBetween(state.first, first); return { values: Array.from({ length }, (_, i) => state.cases[from + i] ?? 0), open: weeksBetween(first, lastComplete) }; }), [rows, first, length]);
   const point = (e: React.PointerEvent<SVGElement>) => {
@@ -84,9 +88,9 @@ function Compare({ rows, lastWeek, onOpen }: { rows: Row[]; lastWeek: string; on
     setOver(i); show(e, <TipRows title={`Semana ${epiWeek(week).week}, ${longDate(week)}`} rows={rows.flatMap((r, n): TipRow[] => (r.years ? [] : [[DISEASE[r.d].name, i > runs[n].open ? "incompleta" : count(runs[n].values[i])]]))} even />, { x: (i / (length - 1)) * box.width, wide: 0 });
   };
   return (
-    <Panel title="As sete, semana a semana" className="compare" note="Cada linha tem a própria escala: compare quando sobe, e não o tamanho" tools={<Segmented label="Período" value={weeks} options={[["52", "1 ano"], ["156", "3 anos"], ["9999", "Desde 2019"]]} onChange={setWeeks} />}>
-      <div className="seven" onPointerLeave={() => { hide(); setOver(null); }}>
-        <p className="heads" aria-hidden><span>Doença</span><span>4 semanas</span><span /><span>12 meses</span><span>{rows[0].top?.name === DISEASE[rows[0].d].event ? "Chance" : "Maior chance"}</span><span>Confiança</span></p>
+    <Panel title="As sete, semana a semana" className="compare" note={failed ? FAILED : "Cada linha tem a própria escala: compare quando sobe, e não o tamanho"} tools={<Segmented label="Período" value={weeks} options={[["52", "1 ano"], ["156", "3 anos"], ["9999", "Desde 2019"]]} onChange={setWeeks} />}>
+      <div className="seven" aria-busy={waits} onPointerLeave={() => { hide(); setOver(null); }}>
+        <p className="heads" aria-hidden><span>Doença</span><span>4 semanas</span><span /><span>12 meses</span><span>{own ? "Chance" : "Maior chance"}</span><span>Confiança</span></p>
         <ul>
           {rows.map(({ d, outlook: { tally }, alerts, way, top, skill, years }, n) => {
             const worst = worstOf(alerts);
@@ -100,7 +104,7 @@ function Compare({ rows, lastWeek, onOpen }: { rows: Row[]; lastWeek: string; on
                     <span className="figure"><b>{count(total(Object.values(years)))}</b><small>desde 2022</small></span>
                   </> : <>
                     <span className="figure"><Num>{count(tally[0])}</Num><Move now={tally[0]} before={tally[1]} /></span>
-                    <Strip values={runs[n].values} open={runs[n].open} over={over} up={way > 0} onPoint={point} />
+                    {failed ? <span className="chart strip waiting">Não carregou</span> : <Strip values={runs[n].values} open={runs[n].open} over={over} up={way > 0} onPoint={point} />}
                     <span className="figure"><b>{count(tally[2])}</b><Move now={tally[2]} before={tally[3]} /></span>
                   </>}
                   <span className="figure"><b>{top ? percent(top.chance) : "–"}</b><small>{top ? top.name : "Arquivo atrasado"}</small></span>
@@ -126,7 +130,8 @@ function Strip({ values, open, over, up, onPoint }: { values: number[]; /** The 
     const base = height - 4 * unit, tall = base - 15 * unit, x = (i: number) => 3 * unit + (i / (now.length - 1)) * (width - 6 * unit), points = now.map((n, i): [number, number] => [x(i), base - n * tall]), line = smooth(points);
     return { x, base, points, line, under: `${line}L${x(now.length - 1)} ${base}L${x(0)} ${base}z` };
   }, [now, width, height, unit]);
-  const end = Math.min(open, values.length - 1), dot = 5 * unit, cut = plot ? [0, plot.x(Math.max(0, end - 4)), plot.x(end), width] : [];
+  // A file can be so late that its last week comes before the first one here.
+  const end = Math.max(0, Math.min(open, values.length - 1)), dot = 5 * unit, cut = plot ? [0, plot.x(Math.max(0, end - 4)), plot.x(end), width] : [];
   return (
     <span ref={box} className={`chart strip ${up ? "rises" : ""}`}>
       {plot && (
@@ -138,7 +143,7 @@ function Strip({ values, open, over, up, onPoint }: { values: number[]; /** The 
           <path className="grain" d={plot.under} fill={`url(#${id}grain)`} /><path className="base" d={`M${plot.x(0)} ${plot.base}H${plot.x(values.length - 1)}`} />
           {["old", "lit", "open"].map((name, n) => <path key={name} className={`trace ${name}`} d={plot.line} clipPath={`url(#${id}${n})`} strokeWidth={(n === 1 ? 2.2 : 1.6) * unit} />)}
           {top >= 0 && <text className="peak" x={Math.max(16 * unit, Math.min(width - 16 * unit, plot.x(top)))} y={plot.base - (plot.base - 15 * unit) - 5 * unit} textAnchor="middle">{count(most)}</text>}
-          <circle className="end" cx={plot.x(end)} cy={plot.points[end][1]} r={3 * unit} />
+          {open >= 0 && <circle className="end" cx={plot.x(end)} cy={plot.points[end][1]} r={3 * unit} />}
           {over !== null && plot.points[over] && <><path className="aim" d={`M${plot.x(over)} 0V${height}`} /><circle className="chosen" cx={plot.x(over)} cy={plot.points[over][1]} r={3.2 * unit} /></>}
           <rect className="hit" width={width} height={height} />
         </svg>
@@ -153,12 +158,12 @@ function Dates({ first, length }: { first: string; length: number }) {
 }
 
 /** When each disease comes. The brightest month is the one with the most cases in a common year. */
-function Seasons({ rows, month, onOpen }: { rows: Row[]; month: number; onOpen: (disease: Disease) => void }) {
+function Seasons({ rows, month, waits, failed, onOpen }: { rows: Row[]; month: number; onOpen: (disease: Disease) => void } & Asked) {
   const { show, hide, tip } = useTip();
   const tone = (part: number) => { const v = Math.round(19 + 236 * part ** 1.3); return { background: `rgb(${v} ${v} ${v})` }; };
   return (
-    <Panel title="Quando cada uma costuma vir" className="year" note="Quanto mais claro, mais casos do ano caem no mês">
-      <div className="twelve" onPointerLeave={hide}>
+    <Panel title="Quando cada uma costuma vir" className="year" note={failed ? FAILED : "Quanto mais claro, mais casos do ano caem no mês"}>
+      <div className="twelve" aria-busy={waits} onPointerLeave={hide}>
         <span />{Array.from({ length: 12 }, (_, m) => <span key={m} className={m === month ? "now" : ""}>{monthName(m)}</span>)}<span>Pico</span>
         {rows.map(({ d, season }) => (
           <div key={d} className="line">
@@ -174,14 +179,15 @@ function Seasons({ rows, month, onOpen }: { rows: Row[]; month: number; onOpen: 
 }
 
 /** What took people to hospital with severe breathing trouble, and what nobody could name, which no other screen shows. */
-function Wards({ data, own, onOpen }: { data: Snapshot; /** Of the chosen place, or nothing while it is on its way. */ own?: PlaceCourses["wards"] | null; onOpen: (disease: Disease) => void }) {
+function Wards({ data, own, waits, onOpen }: { data: Snapshot; /** Of the chosen place, or null when it did not come. */ own?: PlaceCourses["wards"] | null; waits: boolean; onOpen: (disease: Disease) => void }) {
   const r = data.respiratory, last = weeksBetween(r.first, r.lastComplete), recent = (v: number[], ago = 0) => total(v.slice(last - 3 - ago, last + 1 - ago));
-  const [intensive, deaths] = own === undefined ? [recent(r.intensive), recent(r.deaths)] : [own?.intensive ?? 0, own?.deaths ?? 0];
-  const viruses = (Object.keys(VIRUS) as Virus[]).map((v) => ({ v, now: own === undefined ? recent(r.byVirus[v]) : (own?.byVirus[v][0] ?? 0), before: own === undefined ? recent(r.byVirus[v], 4) : (own?.byVirus[v][1] ?? 0) })).sort((a, b) => b.now - a.now), all = total(viruses.map((v) => v.now)), before = total(viruses.map((v) => v.before));
+  const [intensive, deaths] = own ? [own.intensive, own.deaths] : [recent(r.intensive), recent(r.deaths)];
+  const viruses = (Object.keys(VIRUS) as Virus[]).map((v) => ({ v, now: own ? own.byVirus[v][0] : recent(r.byVirus[v]), before: own ? own.byVirus[v][1] : recent(r.byVirus[v], 4) })).sort((a, b) => b.now - a.now), all = total(viruses.map((v) => v.now)), before = total(viruses.map((v) => v.before));
+  if (own === null) return <Panel title="Nos hospitais, por vírus" className="wards"><div className="chart waiting">{FAILED}</div></Panel>;
   return (
     <Panel title="Nos hospitais, por vírus" className="wards" note={`Casos respiratórios graves, ${span(addWeeks(r.lastComplete, -3), 4)}`}>
-      <dl><div><dt>Casos</dt><dd><Num>{count(all)}</Num><Move now={all} before={before} /></dd></div><div><dt>Em UTI</dt><dd><Num>{count(intensive)}</Num></dd></div><div><dt>Mortes</dt><dd><Num>{count(deaths)}</Num></dd></div></dl>
-      <ul>
+      <dl aria-busy={waits}><div><dt>Casos</dt><dd><Num>{count(all)}</Num><Move now={all} before={before} /></dd></div><div><dt>Em UTI</dt><dd><Num>{count(intensive)}</Num></dd></div><div><dt>Mortes</dt><dd><Num>{count(deaths)}</Num></dd></div></dl>
+      <ul aria-busy={waits}>
         {viruses.map(({ v, now, before }) => {
           const body = <><span>{VIRUS[v].name}</span><Gauge part={all ? now / all : 0} steps={40} /><b>{all ? Math.round((now / all) * 100) : 0}%</b><Move now={now} before={before} /></>;
           return <li key={v}>{v === "covid" || v === "influenza" || v === "rsv" ? <button type="button" onClick={() => onOpen(v)}>{body}</button> : <div>{body}</div>}</li>;
@@ -265,7 +271,7 @@ function Regions({ regions, place, onChoose, onOpen }: { regions: Region[]; plac
                   {r.cells.map(({ d, place: p, alert }) => {
                     const chance = p.chance ?? 0;
                     return (
-                      <button key={d} type="button" aria-label={`${DISEASE[d].name} em ${r.name}: ${p.chance === null ? "sem previsão" : percent(chance)}`} onClick={() => onOpen(d, p.id)}
+                      <button key={d} type="button" aria-label={`${DISEASE[d].name} em ${r.name}: ${p.chance === null ? "sem previsão" : percent(chance)}`} onClick={() => onOpen(d, r.id)}
                         onPointerEnter={(e) => show(e, <><TipRows title={d === "mpox" ? `Mpox, macrorregião ${p.name}` : `${DISEASE[d].name}, ${r.name}`} rows={[[`chance de ${DISEASE[d].event}`, p.chance === null ? "–" : percent(chance)], ...(d === "mpox" ? [] : [["Casos em 4 semanas", count(p.tally[0])], ["Por 100 mil", decimal(per100k(p.tally[0], p.people))]] as [string, string][])]} />{alert && <p className="reason"><Mark grade={alert.grade} size={13} />{alert.reason}</p>}</>)}>
                         <i className="lamp" style={{ "--part": `${Math.max(1, Math.round(onScale(chance) * 10)) * 10}%`, "--lit": alert ? GRADE[alert.grade].color : undefined } as React.CSSProperties} />{SHORT[d]}
                       </button>

@@ -173,7 +173,7 @@ function seasonsOf(outlook: Outlook, start: 1 | 10) {
 
 const RAYS = 15;
 /** The year as a clock, with January on top. Each week is a ray of lights: white for this season, and grey for what the one before had beyond it. */
-export const YearClock = memo(function YearClock({ outlook, start, log, name: disease }: { outlook: Outlook; start: 1 | 10; log: boolean; name: string }) {
+export const YearClock = memo(function YearClock({ outlook, start, log, name: disease, waits }: { outlook: Outlook; start: 1 | 10; log: boolean; name: string; /** The numbers are of the place before. */ waits?: boolean }) {
   const [box, { width, height, unit }] = useSize<HTMLDivElement>();
   const { show, hide, tip } = useTip(), [week, setWeek] = useState<number | null>(null);
   const { shown, now, largest, color, name } = useMemo(() => seasonsOf(outlook, start), [outlook, start]);
@@ -186,7 +186,7 @@ export const YearClock = memo(function YearClock({ outlook, start, log, name: di
   const sum = (v: number[], to = v.length) => v.slice(0, to).reduce((a, b) => a + b, 0), keys = [now, now - 1, largest].filter((s, i, list) => list.indexOf(s) === i && shown.some(([q]) => q === s)), most = Math.max(...keys.map((s) => sum(shown.find(([q]) => q === s)![1], last + 1)), 1);
   const ray = (from: number, to: number) => `M0 ${-(inner + from * step + step * 0.2)}V${-(inner + to * step)}`, dash = `${step * 0.7} ${step * 0.3}`;
   return (
-    <div ref={box} className="chart clock">
+    <div ref={box} className="chart clock" aria-busy={waits}>
       {side > 60 && (
         <>
           <svg width={side} height={side} role="img" aria-label={`${disease} por semana, ${start === 10 ? "temporada a temporada" : "ano a ano"}`} onPointerLeave={() => { hide(); setWeek(null); }}
@@ -255,11 +255,11 @@ export function LeadDots({ lead }: { lead: { weeks: number; warned: number }[] }
 }
 
 /** The last six years in months, one light each, so that the seasons line up. */
-export function MonthGrid({ first, cases, lastComplete }: { first: string; cases: number[]; lastComplete: string }) {
+export function MonthGrid({ first, cases, lastComplete, waits }: { first: string; cases: number[]; lastComplete: string; /** The numbers are of the place before. */ waits?: boolean }) {
   const { show, hide, tip } = useTip(), months = useMemo(() => monthsOf(first, cases, lastComplete), [first, cases, lastComplete]);
   const last = Number(months.at(-1)!.key.slice(0, 4)), years = Array.from({ length: 6 }, (_, i) => last - i), found = new Map(months.map((m) => [m.key, m])), recent = months.filter((m) => Number(m.key.slice(0, 4)) > last - 6), bands = heatBands(recent.map((m) => m.cases));
   return (
-    <div className="month-grid" onPointerLeave={hide}>
+    <div className="month-grid" aria-busy={waits} onPointerLeave={hide}>
       <span />{Array.from({ length: 12 }, (_, i) => <span key={i}>{monthName(i)[0]}</span>)}<span>Total</span>
       {years.map((y) => (
         <Fragment key={y}>

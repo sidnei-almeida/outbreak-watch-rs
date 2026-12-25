@@ -10,20 +10,20 @@ function ask(path: string): Promise<unknown> {
   return now;
 }
 
-/** Without a path, nothing is asked. `last` is the answer before, for a chart that waits for the new one. */
-function useAsked<T>(path: string | null): { answer?: T; last?: T; failed: boolean } {
+/** Without a path, nothing is asked. `last` is the answer before, for a chart that waits for the new one. It has to be about the same thing, which is how the paths of both begin. */
+function useAsked<T>(path: string | null, about: string): { answer?: T; last?: T; failed: boolean } {
   const [state, setState] = useState<{ path: string; answer?: T }>({ path: "" });
   useEffect(() => {
     if (!path || kept.has(path)) return;
     let here = true;
-    ask(path).then((answer) => { if (here) setState({ path, answer: answer as T }); }, () => { if (here) setState((old) => ({ ...old, path })); });
+    ask(path).then((answer) => { if (here) setState({ path, answer: answer as T }); }, () => { if (here) setState({ path }); });
     return () => { here = false; };
   }, [path]);
   const answer = path ? (kept.get(path) as T | undefined) : undefined;
-  return { answer, last: state.answer, failed: !!path && !answer && state.path === path };
+  return { answer, last: state.path.startsWith(about) ? state.answer : undefined, failed: !!path && !answer && state.path === path };
 }
 
 /** One disease in one place, week by week. */
-export const useWeekly = (disease: Disease, level: Level, id: number | null) => useAsked<Course>(id === null ? null : `/api/disease/${disease}/${level}/${id}`);
+export const useWeekly = (disease: Disease, level: Level, id: number | null) => useAsked<Course>(id === null ? null : `/api/disease/${disease}/${level}/${id}`, `/api/disease/${disease}/`);
 /** All of them in one place. */
-export const usePlace = (level: Level, id: number | null) => useAsked<PlaceCourses>(id === null ? null : `/api/place/${level}/${id}`);
+export const usePlace = (level: Level, id: number | null) => useAsked<PlaceCourses>(id === null ? null : `/api/place/${level}/${id}`, "/api/place/");

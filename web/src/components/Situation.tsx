@@ -61,7 +61,7 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
   }, [owner, raised, disease, level, own, about, rare, year, show, hide]);
 
   // With a place chosen, everything is about it.
-  const weekly = useWeekly(disease, level, rare || !picked ? null : picked.id), course = weekly.answer ?? weekly.last, seen = useMemo(() => (picked && !rare && course ? { ...outlook, state: course } : outlook), [picked, rare, course, outlook]);
+  const weekly = useWeekly(disease, level, rare || !picked ? null : picked.id), waits = !!picked && !rare && !weekly.answer, course = weekly.answer ?? weekly.last, seen = useMemo(() => (picked && !rare && course ? { ...outlook, state: course } : outlook), [picked, rare, course, outlook]);
   const measure = (p: Place) => (own && forecast ? (p.chance ?? -1) : rateOf(p)), position = picked && places.filter((p) => measure(p) > measure(picked)).length + 1;
   const [, , twelve, twelveBefore, deaths] = picked?.tally ?? outlook.tally, skill = skillOf(disease, scores);
   // What came of chances like this one in the test. Too few examples say nothing.
@@ -104,9 +104,9 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
       </section>
       {rare ? <Panel title="Macrorregiões" className="ranking" note="Casos confirmados por ano"><Macros places={places} grades={grades} year={year} selected={picked?.id} onSelect={onChoose} /></Panel>
         : <Ranking key={`${disease}${level}`} title={level === "region" ? "Regiões de saúde" : "Municípios"} note={`Casos de ${four.replace(" – ", " a ")}`} places={places} grades={grades} lent={!own} selected={picked?.id ?? null} onSelect={onChoose} />}
-      <Detail key={rare ? "state" : "place"} lead={picked ? undefined : alerts.some((a) => a.place?.id === chosen.id && a.level === level) ? "Alerta mais grave" : "Maior chance"} onClear={() => onChoose(null)} disease={disease} level={level} place={chosen} outlook={outlook} alert={alerts.find((a) => a.place && a.level === level && a.place.id === chosen.id)} onMonths={() => onFocus({ view: "historico", place: chosen.id })} />
+      <Detail key={rare ? "state" : "place"} lead={picked ? undefined : alerts.some((a) => a.place?.id === chosen.id && a.level === level) ? "Alerta mais grave" : "Maior chance"} onClear={() => onChoose(null)} disease={disease} level={level} place={chosen} outlook={outlook} alert={alerts.find((a) => a.place && a.level === level && a.place.id === chosen.id)} onMonths={() => onFocus(picked ? { view: "historico" } : { view: "historico", place: chosen.id })} />
       <Panel title={about.season === 10 ? "Temporada contra temporada" : "Ano contra ano"} className="seasons" note={`${picked ? (rare ? "Estado inteiro. " : `${titleOf(picked, disease, level)}. `) : ""}${about.season === 10 ? "Branco é esta, cinza é a passada" : "Branco é este ano, cinza é o passado"}`}>
-        <YearClock outlook={seen} start={about.season} log={about.log} name={about.name} />
+        {waits && weekly.failed ? <div className="chart waiting">Não consegui carregar o histórico. Escolha o local de novo.</div> : <YearClock outlook={seen} start={about.season} log={about.log} name={about.name} waits={waits} />}
       </Panel>
       <Panel title="Quanto a previsão acerta" className="trust" note="Precisão no teste, de 0 a 1">
         <ScoreLine {...precisionsOf(disease, scores)} />

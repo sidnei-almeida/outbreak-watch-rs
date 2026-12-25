@@ -106,7 +106,8 @@ def upsert(cursor: psycopg.Cursor, table: str, data: pl.DataFrame, keep: bool) -
     values = [column for column in data.columns if column not in keys]
     action = "nothing" if keep else (
         f"update set {', '.join(f'{c} = excluded.{c}' for c in values)} "
-        f"where ({', '.join(f'{table}.{c}' for c in values)}) is distinct from ({', '.join(f'excluded.{c}' for c in values)})"
+        # A diary says when each of its lines was written.
+        f"{', made_at = now()' if table in DIARIES else ''} where ({', '.join(f'{table}.{c}' for c in values)}) is distinct from ({', '.join(f'excluded.{c}' for c in values)})"
     )
     cursor.execute(f"insert into {table} ({columns}) select {columns} from new_{table} on conflict ({', '.join(keys)}) do {action}")
     return cursor.rowcount

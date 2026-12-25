@@ -11,16 +11,19 @@ export function groundOf(data: Snapshot, id: number): number {
   if (id >= 100) return id;
   return data.regions.filter((r) => r.macroregion === data.mpox[id - 1].macroregion).reduce((a, b) => (b.people > a.people ? b : a)).id;
 }
+/** Whether a click on `id` is a click on the place that is already chosen. A macroregion is the choice when it holds it. */
+export const isChosen = (data: Snapshot, id: number, place: number | null) =>
+  place !== null && (id < 100 ? data.regions.find((r) => r.id === regionOf(data, place))!.macroregion === data.mpox[id - 1].macroregion : id === place);
 /** The chosen place among those of a screen. On the ones of mpox, it is the macroregion that holds it. */
 export const placeFor = (data: Snapshot, places: Place[], id: number | null): Place | undefined =>
   id === null ? undefined : places.find((p) => p.id === id) ?? places.find((p) => p.ids.length > 1 && p.ids.includes(regionOf(data, id)));
 
 /** The seven diseases in one place. What is only known for its region or macroregion comes from there. */
-export type Local = { d: Disease; place: Place; alerts: Alert[] };
+export type Local = { d: Disease; place: Place; alerts: Alert[]; /** The place is a municipality, and the chance and the alerts are those of its region. */ lent: boolean };
 export function localsOf(data: Snapshot, scores: AllScores, id: number): Local[] {
   const level = levelOf(id), region = regionOf(data, id);
   return DISEASES.map((d) => {
     const place = placeFor(data, placesOf(data, d, d === "mpox" ? "region" : level, scores), id)!;
-    return { d, place, alerts: alertsOf(data, d, level, scores).filter((a) => a.place && a.place.id === (d === "mpox" || a.level === level ? place.id : region)) };
+    return { d, place, lent: level === "municipality" && d !== "dengue" && d !== "mpox", alerts: alertsOf(data, d, level, scores).filter((a) => a.place && a.place.id === (d === "mpox" || a.level === level ? place.id : region)) };
   });
 }

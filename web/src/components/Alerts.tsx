@@ -1,6 +1,6 @@
 "use client";
 
-import { count, weeksBetween } from "@/lib/format";
+import { count, epiWeek, weeksBetween } from "@/lib/format";
 import { DISEASES } from "@/lib/places";
 import { DISEASE, GRADE } from "@/lib/scales";
 import type { Alert, Grade } from "@/lib/situation";
@@ -34,12 +34,12 @@ export function DiseaseList({ data, disease, alerts, locals, courses, onSelect }
   return (
     <div className="diseases" role="group" aria-label="Doença">
       {DISEASES.map((d) => {
-        const own = locals?.find((l) => l.d === d), year = Number(data.lastWeek.slice(0, 4)), rare = own && d === "mpox";
+        const own = locals?.find((l) => l.d === d), year = epiWeek(data.diseases[d].lastComplete).year, rare = own && d === "mpox";
         const { state, lastComplete } = data.diseases[d], [now, before] = own?.place.tally ?? data.diseases[d].tally, course = own ? courses?.[d] : state, end = weeksBetween(state.first, lastComplete) + 1, mine = own?.alerts ?? alerts.filter((a) => a.disease === d), worst = GRADES.find((g) => mine.some((a) => a.grade === g));
         return (
           <button key={d} type="button" aria-pressed={d === disease} onClick={() => onSelect(d)}>
             <span className="state">{worst ? <Mark grade={worst} size={11} /> : <i />}</span>
-            <span className="term">{DISEASE[d].name}</span><small>{rare ? `${own.place.name}, ${year}` : mine.length ? `${mine.length} ${mine.length === 1 ? "alerta" : "alertas"}` : "Sem alertas"}</small>
+            <span className="term">{DISEASE[d].name}</span><small>{rare ? `${own.place.name}, ${year}` : mine.length ? own?.lent ? "Alerta na região" : `${mine.length} ${mine.length === 1 ? "alerta" : "alertas"}` : "Sem alertas"}</small>
             {course ? <Spark values={course.cases.slice(0, end).slice(-26)} whole width={44} height={20} /> : <span />}
             <b>{count(rare ? (own.place.years?.[year] ?? 0) : now)}</b>{rare ? <span className="move">no ano</span> : <Move now={now} before={before} />}
           </button>
