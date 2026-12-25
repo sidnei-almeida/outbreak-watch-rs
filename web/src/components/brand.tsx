@@ -23,15 +23,15 @@ const at = (part: number, r: number): [number, number] => { const a = ((FROM + p
 
 /** The mark as an instrument: a ring of dots that light up to the chance, which is the large one. */
 export function Dial({ chance, label }: { chance: number; label: string }) {
-  const here = onScale(chance), now = band(RISK, chance), hand = Math.round(here * (TICKS - 1)), [x, y] = at(hand / (TICKS - 1), 43);
+  const here = onScale(chance), now = band(RISK, chance), hand = Math.round(here * (TICKS - 1)), [x, y] = at(0, 43);
   return (
     <div className="dial" role="img" aria-label={`${label}: ${percent(chance)}, ${now.name.toLowerCase()}`}>
-      <svg viewBox="0 0 100 100" aria-hidden key={hand}>
+      <svg viewBox="0 0 100 100" aria-hidden>
         {Array.from({ length: TICKS }, (_, i) => {
           const part = i / (TICKS - 1), on = i <= hand, [cx, cy] = at(part, 43);
           return <circle key={i} cx={cx.toFixed(2)} cy={cy.toFixed(2)} r={on ? 1.5 + part * 0.9 : 1.1} fill={on ? (chance < 0.01 ? "#8b8984" : RISK[Math.min(RISK.length - 1, Math.floor(part * RISK.length))].color) : "#38383b"} className={on ? "on" : ""} style={{ animationDelay: `${i * 11}ms` }} />;
         })}
-        <circle className="hand" cx={x} cy={y} r="5" fill="var(--bone)" stroke="var(--graphite)" strokeWidth="2.400" style={{ animationDelay: `${hand * 11}ms` }} />
+        <circle className="hand" cx={x} cy={y} r="5" fill="var(--bone)" stroke="var(--graphite)" strokeWidth="2.400" style={{ transform: `rotate(${(hand / (TICKS - 1)) * TURN}deg)` }} />
       </svg>
       <div><strong>{percent(chance)}</strong><span>{now.name}</span></div>
     </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { count } from "@/lib/format";
 import type { Grade, Place } from "@/lib/situation";
 import { Mark } from "./Alerts";
@@ -10,7 +10,7 @@ import { Table, type Column } from "./Table";
 /** Growth, for sorting: from nothing to something is the largest there is. */
 export const growth = (now: number, before: number) => (before ? now / before : now ? Infinity : 0);
 
-export function Ranking({ places, grades, chance, selected, onSelect }: {
+export const Ranking = memo(function Ranking({ places, grades, chance, selected, onSelect }: {
   places: Place[]; /** The alert of each place, by its id. */ grades: Map<number, Grade>; /** The title of the chance column. */ chance: string;
   selected: number | null; onSelect: (id: number) => void;
 }) {
@@ -22,5 +22,6 @@ export function Ranking({ places, grades, chance, selected, onSelect }: {
       { key: "moved", title: "Variação", value: (p) => growth(p.tally[0], p.tally[1]), cell: (p) => <Move now={p.tally[0]} before={p.tally[1]} /> },
     ];
   }, [chance]);
-  return <Table rows={places} columns={columns} first={places.length > 30 && chance !== "Chance" ? "cases" : "chance"} selected={selected} onSelect={onSelect} mark={(p) => grades.has(p.id) && <Mark grade={grades.get(p.id)!} size={13} />} search={places.length > 30 ? "Buscar município ou região" : undefined} />;
-}
+  const mark = useCallback((p: Place) => grades.has(p.id) && <Mark grade={grades.get(p.id)!} size={13} />, [grades]);
+  return <Table rows={places} columns={columns} first={places.length > 30 && chance !== "Chance" ? "cases" : "chance"} selected={selected} onSelect={onSelect} mark={mark} search={places.length > 30 ? "Buscar município ou região" : undefined} />;
+});

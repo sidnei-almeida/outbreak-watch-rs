@@ -25,6 +25,8 @@ export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores 
   const [focus, setFocus] = useState<Focus>({ view: "situacao", disease: "dengue", level: "municipality", place: null });
   const { view, disease } = focus, week = epiWeek(data.lastWeek), general = view === "respiratorias" || view === "metodo";
   const change = useCallback((next: Partial<Focus>) => setFocus((old) => ({ ...old, ...next })), []);
+  // The same place again, or nothing, clears the choice.
+  const choose = useCallback((id: number | null) => setFocus((old) => ({ ...old, place: old.place === id ? null : id })), []);
   const alerts = useMemo(() => allAlerts(data, scores), [data, scores]);
   // Dengue is known by municipality and the others by region, so each one opens on the map that its forecast is for.
   const pick = useCallback((d: Disease) => setFocus((old) => ({ view: old.view === "respiratorias" || old.view === "metodo" ? "situacao" : old.view, ...(old.disease === d ? { disease: d, level: old.level, place: old.place } : { disease: d, level: d === "dengue" ? "municipality" : "region", place: null }) })), []);
@@ -45,7 +47,7 @@ export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores 
           {!general && <nav className="views" aria-label="Telas">{VIEWS.map(([key, text]) => <button key={key} type="button" aria-current={key === view ? "page" : undefined} onClick={() => change({ view: key })}>{text}</button>)}</nav>}
           <AlertCenter alerts={alerts} onSelect={go} />
         </header>
-        {view === "situacao" && <Situation data={data} scores={scores} focus={focus} onFocus={change} />}
+        {view === "situacao" && <Situation data={data} scores={scores} focus={focus} onFocus={change} onChoose={choose} />}
         {view === "historico" && <History data={data} scores={scores} focus={focus} onFocus={change} />}
         {view === "retrospectiva" && <Replay key={disease} data={data} scores={scores} disease={disease} />}
         {view === "respiratorias" && <Respiratory data={data} />}

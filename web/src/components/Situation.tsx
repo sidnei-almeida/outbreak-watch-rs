@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { addWeeks, count, decimal, epiWeek, per100k, percent, span } from "@/lib/format";
 import { band, DISEASE, GRADE, rateBands, RISK, ruleText } from "@/lib/scales";
 import { alertsOf, placesOf, ruleOf, skillOf, type AllScores, type Grade, type Place } from "@/lib/situation";
@@ -19,7 +19,7 @@ type Metric = "chance" | "rate";
 const LISTED = 5, GRADES = ["critical", "serious", "warning"] as const;
 
 /** Everything about one disease now: the risk, the alerts, every place, and how this season compares. The same screen for all of them. */
-export function Situation({ data, scores, focus, onFocus }: { data: Snapshot; scores: AllScores; focus: Focus; onFocus: (change: Partial<Focus>) => void }) {
+export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Snapshot; scores: AllScores; focus: Focus; onFocus: (change: Partial<Focus>) => void; onChoose: (id: number | null) => void }) {
   const { disease } = focus, rare = disease === "mpox", level: Level = rare ? "region" : focus.level, about = DISEASE[disease], outlook = data.diseases[disease];
   const [wanted, setMetric] = useState<Metric>("chance");
   // A municipality only has a chance of its own for dengue. For the others the map shows cases there, with the alerts of the regions.
@@ -29,9 +29,8 @@ export function Situation({ data, scores, focus, onFocus }: { data: Snapshot; sc
   const alerts = useMemo(() => alertsOf(data, disease, level, scores), [data, disease, level, scores]);
   const owner = useMemo(() => new Map(places.flatMap((p) => p.ids.map((id) => [id, p] as const))), [places]);
   const top = useMemo(() => places.reduce((a, b) => ((b.chance ?? -1) > (a.chance ?? -1) || (b.chance === a.chance && b.tally[0] > a.tally[0]) ? b : a)), [places]);
-  // With nothing chosen, the screen opens on the most serious alert, or on the highest chance.
-  const chosen = places.find((p) => p.id === focus.place) ?? places.find((p) => p.id === alerts.find((a) => a.place && a.level === level)?.place?.id) ?? top;
-  const select = useCallback((id: number) => { const p = owner.get(id); onFocus({ place: p ? p.id : id }); }, [owner, onFocus]);
+  // With nothing chosen, the panel tells about the most serious alert, or about the highest chance.
+  const picked = places.find((p) => p.id === focus.place), chosen = picked ?? places.find((p) => p.id === alerts.find((a) => a.place && a.level === level)?.place?.id) ?? top;
   const year = epiWeek(outlook.lastComplete).year;
   const rateOf = useCallback((p: Place) => per100k(rare ? (p.years?.[year] ?? 0) : p.tally[0], p.people), [rare, year]);
   const bands = useMemo(() => rateBands(places.map(rateOf)), [places, rateOf]);
@@ -39,7 +38,16 @@ export function Situation({ data, scores, focus, onFocus }: { data: Snapshot; sc
   const weight = useCallback((id: number) => { const p = owner.get(id)!; return metric === "chance" ? onScale(p.chance ?? 0) : bands.indexOf(band(bands, rateOf(p))) / (bands.length - 1); }, [owner, metric, bands, rateOf]);
   const raised = useMemo(() => new Map(alerts.filter((a) => a.place).map((a) => [a.place!.ids[0], a])), [alerts]);
   const marks = useMemo(() => [...raised].map(([id, a]) => ({ id, grade: a.grade, name: a.place!.name, note: a.grade === "warning" ? undefined : a.reason.split(": ").at(-1)!.replace(" em 4 semanas", "") })), [raised]);
-  const pick = useCallback((id: number) => (owner.has(id) ? select(id) : onFocus({ level: "region", place: id })), [owner, select, onFocus]);
+  const pick = useCallback((id: number | null) => { const p = id === null ? null : owner.get(id); if (p === undefined) onFocus({ level: "region", place: id }); else onChoose(p && p.id); }, [owner, onChoose, onFocus]);
+  const kin = useCallback((id: number) => owner.get(id)?.ids ?? [id], [owner]);
+  // A click on the empty parts of the screen clears the choice, and so does Escape.
+  useEffect(() => {
+    if (!picked) return;
+    const away = (e: MouseEvent) => { if (!(e.target as Element).closest(".panel, .map, button, a, input, label, .sheet")) onChoose(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onChoose(null); };
+    document.addEventListener("click", away); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("click", away); document.removeEventListener("keydown", key); };
+  }, [picked, onChoose]);
   const grades = useMemo(() => new Map<number, Grade>(alerts.filter((a) => a.place && a.level === level).map((a) => [a.place!.id, a.grade])), [alerts, level]);
   const { forecast, lastComplete } = outlook, four = span(addWeeks(lastComplete, -3), 4), ahead = forecast ? span(forecast.first, 4) : "";
   const hover = useCallback((e: React.PointerEvent, id: number | null) => {
@@ -78,14 +86,14 @@ export function Situation({ data, scores, focus, onFocus }: { data: Snapshot; sc
           </div>
         </header>
         <div className="map-box">
-          <StateMap label={`Mapa do Rio Grande do Sul, ${about.name}`} level={level} color={color} weight={weight} selected={chosen.ids} lean={focus.place !== null} alerts={marks} lit={lit} onSelect={pick} onHover={hover} top={48} bottom={placed.length ? 96 : 44} zoom />
+          <StateMap label={`Mapa do Rio Grande do Sul, ${about.name}`} level={level} color={color} weight={weight} selected={picked?.ids} kin={kin} alerts={marks} lit={lit} onSelect={pick} onHover={hover} top={48} bottom={placed.length ? 96 : 44} zoom />
         </div>
         {placed.length > 0 && (
           <div className="watch">
             <h3>Em alerta, com os casos de 4 semanas</h3>
             <ul onPointerLeave={() => setLit(null)}>
               {placed.slice(0, LISTED).map((a) => (
-                <li key={a.key}><button type="button" aria-pressed={a.level === level && a.place!.id === chosen.id} onPointerEnter={() => setLit(a.place!.ids[0])} onFocus={() => setLit(a.place!.ids[0])} onBlur={() => setLit(null)} onClick={() => onFocus({ level: a.level, place: a.place!.id })}><Mark grade={a.grade} /><b>{a.place!.name}</b><span>{a.reason.replace(" em 4 semanas", "")}</span></button></li>
+                <li key={a.key}><button type="button" aria-pressed={a.level === level && a.place!.id === picked?.id} onPointerEnter={() => setLit(a.place!.ids[0])} onFocus={() => setLit(a.place!.ids[0])} onBlur={() => setLit(null)} onClick={() => (a.level === level ? onChoose(a.place!.id) : onFocus({ level: a.level, place: a.place!.id }))}><Mark grade={a.grade} /><b>{a.place!.name}</b><span>{a.reason.replace(" em 4 semanas", "")}</span></button></li>
               ))}
             </ul>
             {placed.length > LISTED && <p>e mais {placed.length - LISTED} no mapa</p>}
@@ -95,10 +103,10 @@ export function Situation({ data, scores, focus, onFocus }: { data: Snapshot; sc
         {tip}
       </section>
       <Panel title={rare ? "Macrorregiões" : level === "region" ? "Regiões de saúde" : "Municípios"} className="ranking" note={rare ? "Casos confirmados por ano" : `Casos de ${four.replace(" – ", " a ")}`}>
-        {rare ? <Macros places={places} grades={grades} year={year} selected={chosen.id} onSelect={(id) => onFocus({ place: id })} />
-          : <Ranking key={`${disease}${level}`} places={places} grades={grades} chance={own ? "Chance" : "Chance na região"} selected={chosen.id} onSelect={(id) => onFocus({ place: id })} />}
+        {rare ? <Macros places={places} grades={grades} year={year} selected={picked?.id} onSelect={onChoose} />
+          : <Ranking key={`${disease}${level}`} places={places} grades={grades} chance={own ? "Chance" : "Chance na região"} selected={picked?.id ?? null} onSelect={onChoose} />}
       </Panel>
-      <Detail key={`${disease}${level}${chosen.id}`} disease={disease} level={level} place={chosen} outlook={outlook} alert={alerts.find((a) => a.place && a.level === level && a.place.id === chosen.id)} onMonths={() => onFocus({ view: "historico", place: chosen.id })} />
+      <Detail key={rare ? "state" : "place"} lead={picked ? undefined : alerts.some((a) => a.place?.id === chosen.id && a.level === level) ? "Alerta mais grave" : "Maior chance"} onClear={() => onChoose(null)} disease={disease} level={level} place={chosen} outlook={outlook} alert={alerts.find((a) => a.place && a.level === level && a.place.id === chosen.id)} onMonths={() => onFocus({ view: "historico", place: chosen.id })} />
       <Panel title={about.season === 10 ? "Temporada contra temporada" : "Ano contra ano"} className="seasons" note="Por semana, no estado. Mais longe do centro, mais casos">
         <YearClock outlook={outlook} start={about.season} log={about.log} name={about.name} />
       </Panel>

@@ -1,11 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { count } from "@/lib/format";
 
 type Named = { id: number; name: string; within: string };
 export type Column<T> = { key: string; title: string; value?: (row: T) => number; cell: (row: T) => React.ReactNode; className?: string };
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+type RowProps<T> = { row: T; on: boolean; columns: Column<T>[]; onSelect?: (id: number) => void; mark?: (row: T) => React.ReactNode };
+/** Choosing a place draws two rows again, not all 497. */
+const Row = memo(function Row<T extends Named>({ row, on, columns, onSelect, mark }: RowProps<T>) {
+  return (
+    <tr data-row={row.id} aria-selected={onSelect && on} onClick={() => onSelect?.(row.id)}>
+      <td className="name">{mark?.(row)}{onSelect ? <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(row.id); }}>{row.name}</button> : row.name}<small>{row.within}</small></td>
+      {columns.map((c) => <td key={c.key} className={c.className ?? c.key}>{c.cell(row)}</td>)}
+    </tr>
+  );
+}) as <T extends Named>(props: RowProps<T>) => React.ReactNode;
 
 /** Places in rows: searchable, sortable by any column with a value, and in step with what is chosen on the map. */
 export function Table<T extends Named>({ rows, columns, first, selected, onSelect, mark, search }: {
@@ -49,12 +60,7 @@ export function Table<T extends Named>({ rows, columns, first, selected, onSelec
         <table>
           <thead><tr>{head("name", "Local", true)}{columns.map((c) => head(c.key, c.title, !!c.value, c.className ?? c.key))}</tr></thead>
           <tbody>
-            {shown.map((row) => (
-              <tr key={row.id} data-row={row.id} aria-selected={onSelect && row.id === selected} onClick={() => onSelect?.(row.id)}>
-                <td className="name">{mark?.(row)}{onSelect ? <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(row.id); }}>{row.name}</button> : row.name}<small>{row.within}</small></td>
-                {columns.map((c) => <td key={c.key} className={c.className ?? c.key}>{c.cell(row)}</td>)}
-              </tr>
-            ))}
+            {shown.map((row) => <Row key={row.id} row={row} on={row.id === selected} columns={columns} onSelect={onSelect} mark={mark} />)}
           </tbody>
         </table>
         {!shown.length && <p className="empty">Nenhum local com esse nome.</p>}

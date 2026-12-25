@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { scaleLinear, scaleLog, scaleSqrt } from "d3-scale";
 import { curveCardinal, curveCardinalClosed, lineRadial } from "d3-shape";
 import { fit, shape, type Dot } from "@/lib/dots";
@@ -62,12 +62,30 @@ function yearTicks(first: string, from: number, to: number, room: number) {
 
 type Stack = { name: string; color: string; values: number[] };
 
+/** Numbers that travel to their new value instead of jumping there. A list of another length rises from the ground. */
+function useGlide(goal: number[] | null): number[] | null {
+  const [now, setNow] = useState<number[]>([]), last = useRef(now);
+  useEffect(() => {
+    if (!goal) return;
+    const from = last.current.length === goal.length ? last.current : goal.map(() => 0), began = performance.now(), lasts = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 560;
+    let frame = 0;
+    const step = (t: number) => {
+      const part = lasts ? Math.min(1, Math.max(0, (t - began) / lasts)) : 1, eased = 1 - (1 - part) ** 3;
+      last.current = part === 1 ? goal : goal.map((g, i) => from[i] + (g - from[i]) * eased); setNow(last.current);
+      if (part < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [goal]);
+  return goal && now.length === goal.length ? now : null;
+}
+
 /**
  * Weeks as columns of dots, each one worth the same number of cases. `under` hangs below the line, away from the others.
  * The last four complete weeks are the bright ones, and those after `complete` are still filling up.
  */
-export function Columns({ first, series, under, weeks, complete, label, extra, noun = ["caso", "casos"] }: {
-  first: string; series: Stack[]; under?: Stack; weeks: number; complete?: string; label: string; extra?: (index: number) => [string, string][]; /** What a dot counts. */ noun?: [string, string];
+export function Columns({ first, series, under, weeks, complete, label, extra, noun = ["caso", "casos"], stale }: {
+  first: string; series: Stack[]; under?: Stack; weeks: number; complete?: string; label: string; extra?: (index: number) => [string, string][]; /** What a dot counts. */ noun?: [string, string]; /** The numbers are of the place before, and the new ones are on their way. */ stale?: boolean;
 }) {
   const [box, { width, height, unit }] = useSize<HTMLDivElement>();
   const { show, hide, tip } = useTip(), [over, setOver] = useState<number | null>(null);
@@ -81,6 +99,11 @@ export function Columns({ first, series, under, weeks, complete, label, extra, n
     const up = starts.map((i) => series.map((s) => sum(s, i))), down = starts.map((i) => (under ? sum(under, i) : 0)), total = (v: number[]) => v.reduce((x, y) => x + y, 0);
     const highest = Math.max(...up.map(total), 1), lowest = Math.max(...down, 0), tall = height - m.top - m.bottom - (under ? 10 * unit : 0);
     const size = fit(highest + lowest, step, tall, 3.3 * unit, 10 * unit), base = height - m.bottom - (under ? (lowest / (highest + lowest)) * tall + 10 * unit : 0);
+    return { ...size, base, highest, lowest, starts, goal: [...up.flat(), ...down] };
+  }, [series, under, room, height, step, columns, group, from, length, unit, m.top, m.bottom]);
+  const glide = useGlide(plot && plot.goal), paths = useMemo(() => {
+    if (!plot || !glide) return [];
+    const size = plot, { base, starts } = plot, many = series.length, up = starts.map((_, c) => glide.slice(c * many, (c + 1) * many)), down = glide.slice(starts.length * many), total = (v: number[]) => v.reduce((x, y) => x + y, 0);
     const paths = new Map<string, Dot[]>();
     starts.forEach((start, c) => {
       const left = m.left + c * step + size.pitch / 2, put = (color: string, k: number, way: 1 | -1, part: number) => {
@@ -88,12 +111,12 @@ export function Columns({ first, series, under, weeks, complete, label, extra, n
         if (!paths.has(key)) paths.set(key, []);
         paths.get(key)!.push({ x: left + (k % size.across) * size.pitch, y: base - way * ((Math.floor(k / size.across) + 0.5) * size.rise + (way < 0 ? 8 * unit : 0)), part });
       };
-      const cases = total(up[c]), limits = up[c].map((_, n) => total(up[c].slice(0, n + 1)));
+      const cases = Math.min(plot.highest, total(up[c])), limits = up[c].map((_, n) => total(up[c].slice(0, n + 1)));
       for (let k = 0; k * size.worth < cases; k++) { const middle = Math.min(cases, (k + 0.5) * size.worth), n = Math.max(0, limits.findIndex((l) => l >= middle)); put(series[n].color, k, 1, Math.min(1, cases / size.worth - k)); }
       for (let k = 0; k * size.worth < down[c]; k++) put(under!.color, k, -1, Math.min(1, down[c] / size.worth - k));
     });
-    return { ...size, base, highest, lowest, starts, paths: [...paths].map(([key, dots]) => { const [color, tone] = key.split("|"); return { key, color, tone, parts: shape(dots) }; }) };
-  }, [series, under, room, height, step, columns, group, from, length, open, unit, m.left, m.top, m.bottom]);
+    return [...paths].map(([key, dots]) => { const [color, tone] = key.split("|"); return { key, color, tone, parts: shape(dots) }; });
+  }, [plot, glide, series, under, step, group, open, unit, m.left]);
   const ticks = length - from <= 60
     ? Array.from({ length: length - from }, (_, i) => from + i).filter((i) => i > from && addWeeks(first, i).slice(5, 7) !== addWeeks(first, i - 1).slice(5, 7))
         .map((i) => ({ at: i, year: monthName(Number(addWeeks(first, i).slice(5, 7)) - 1) })).filter((_, i) => i % (width < 420 ? 2 : 1) === 0)
@@ -101,7 +124,7 @@ export function Columns({ first, series, under, weeks, complete, label, extra, n
   const caption = plot ? `${group > 1 ? `${group} semanas por coluna, ` : ""}1 ponto = ${count(plot.worth)} ${noun[plot.worth === 1 ? 0 : 1]}` : "", clear = width - m.right - caption.length * 5.9 * unit - 26 * unit;
   const x = (i: number) => m.left + ((i - (length - columns * group)) / group) * step, high = (n: number) => plot!.base - (n / plot!.worth / plot!.across) * plot!.rise;
   return (
-    <div ref={box} className="chart dotted">
+    <div ref={box} className={`chart dotted ${stale ? "stale" : ""}`}>
       {plot && (
         <svg width={width} height={height} role="img" aria-label={label} onPointerLeave={() => { hide(); setOver(null); }}
           onPointerMove={(e) => {
@@ -117,7 +140,7 @@ export function Columns({ first, series, under, weeks, complete, label, extra, n
           {under && scaleLinear([0, plot.lowest], [0, 1]).ticks(2).filter((t) => t > 0 && Number.isInteger(t)).map((t) => { const y = plot.base + 8 * unit + (t / plot.worth / plot.across) * plot.rise; return <g key={-t} className="grid"><line x1={m.left} x2={width - m.right} y1={y} y2={y} /><text x={m.left - 8 * unit} y={y} dy="0.32em" textAnchor="end">{count(t)}</text></g>; })}
           <line className="ground" x1={m.left} x2={width - m.right} y1={plot.base + (under ? 4 * unit : 1)} y2={plot.base + (under ? 4 * unit : 1)} />
           {over !== null && <rect className="column" x={m.left + over * step - 1} width={Math.max(3, step)} y={m.top - 6} height={height - m.top - m.bottom + 6} />}
-          <g className="reveal" key={`${weeks}${label}`}>{plot.paths.map((p) => <g key={p.key} className={p.tone} stroke={p.color}>{p.parts.map((q) => <path key={q.width} d={q.d} strokeWidth={q.width * plot.pitch * 0.8} />)}</g>)}</g>
+          <g className="columns">{paths.map((p) => <g key={p.key} className={p.tone} stroke={p.color}>{p.parts.map((q) => <path key={q.width} d={q.d} strokeWidth={q.width * plot.pitch * 0.8} />)}</g>)}</g>
           {ticks.filter((t) => x(t.at) < clear).map((t) => <text key={t.at} className="tick" x={x(t.at)} y={height - 5}>{t.year}</text>)}
           <text className="worth" x={width - m.right} y={height - 5} textAnchor="end">{caption}</text>
           <rect className="hit" x={m.left} y={0} width={room} height={height} />
@@ -145,7 +168,7 @@ function seasonsOf(outlook: Outlook, start: 1 | 10) {
 }
 
 /** The year as a clock, with January on top. This season runs around it and stops at its last week, like the dot in the mark. */
-export function YearClock({ outlook, start, log, name: disease }: { outlook: Outlook; start: 1 | 10; log: boolean; name: string }) {
+export const YearClock = memo(function YearClock({ outlook, start, log, name: disease }: { outlook: Outlook; start: 1 | 10; log: boolean; name: string }) {
   const [box, { width, height, unit }] = useSize<HTMLDivElement>();
   const { show, hide, tip } = useTip(), [week, setWeek] = useState<number | null>(null);
   const { shown, now, largest, color, name } = useMemo(() => seasonsOf(outlook, start), [outlook, start]);
@@ -191,7 +214,7 @@ export function YearClock({ outlook, start, log, name: disease }: { outlook: Out
       {tip}
     </div>
   );
-}
+});
 
 const stackOf = (virus: Virus, byVirus: Record<Virus, number[]>): Stack => ({ ...VIRUS[virus], values: byVirus[virus] });
 /** The viruses that were identified, and apart from them the cases that nobody could name. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** The size of an element, so that charts are drawn in real pixels and their text never stretches. `unit` is the size of the text around it. */
 export function useSize<T extends HTMLElement>(): [React.RefObject<T | null>, { width: number; height: number; unit: number }] {
@@ -33,17 +33,27 @@ export function usePopover<T extends HTMLElement>() {
 
 type Tip = { x: number; y: number; body: React.ReactNode } | null;
 
-export function useTip() {
-  const [tip, setTip] = useState<Tip>(null);
-  const show = useCallback((e: { clientX: number; clientY: number }, body: React.ReactNode) => setTip({ x: e.clientX, y: e.clientY, body }), []);
-  const hide = useCallback(() => setTip(null), []);
-  return { show, hide, tip: tip && <Tooltip {...tip} /> };
+type TipStore = { get: () => Tip; set: (tip: Tip) => void; listen: (hear: () => void) => () => void };
+function tipStore(): TipStore {
+  let now: Tip = null;
+  const all = new Set<() => void>();
+  return { get: () => now, set: (tip) => { if (tip !== now) { now = tip; all.forEach((hear) => hear()); } }, listen: (hear) => { all.add(hear); return () => { all.delete(hear); }; } };
 }
 
-function Tooltip({ x, y, body }: NonNullable<Tip>) {
-  const right = typeof window !== "undefined" && x > window.innerWidth - 260, low = typeof window !== "undefined" && y > window.innerHeight - 200;
+/** What shows beside the pointer. It lives outside the screen that uses it, so that moving the pointer draws only the tip again. */
+export function useTip() {
+  const [store] = useState(tipStore);
+  const show = useCallback((e: { clientX: number; clientY: number }, body: React.ReactNode) => store.set({ x: e.clientX, y: e.clientY, body }), [store]);
+  const hide = useCallback(() => store.set(null), [store]);
+  return { show, hide, tip: <Tooltip store={store} /> };
+}
+
+function Tooltip({ store }: { store: TipStore }) {
+  const tip = useSyncExternalStore(store.listen, store.get, () => null);
+  if (!tip) return null;
+  const { x, y, body } = tip, right = x > window.innerWidth - 260, low = y > window.innerHeight - 200;
   return (
-    <div className="tip" role="status" style={{ left: x, top: y, transform: `translate(${right ? "calc(-100% - 14px)" : "14px"}, ${low ? "calc(-100% - 10px)" : "14px"})` }}>
+    <div className="tip" role="status" style={{ transform: `translate(${x}px, ${y}px) translate(${right ? "calc(-100% - 14px)" : "14px"}, ${low ? "calc(-100% - 10px)" : "14px"})` }}>
       {body}
     </div>
   );

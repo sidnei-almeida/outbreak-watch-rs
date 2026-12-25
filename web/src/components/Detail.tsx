@@ -14,9 +14,9 @@ import { Segmented } from "./ui";
 
 export const titleOf = (place: Place, disease: Disease, level: Level) => (level === "region" && disease !== "mpox" ? `Região de ${place.name}` : place.name);
 
-export function Detail({ disease, level, place, outlook, alert, onMonths }: { disease: Disease; level: Level; place: Place; outlook: Outlook; alert?: Alert; onMonths: () => void }) {
+export function Detail({ disease, level, place, outlook, alert, lead, onClear, onMonths }: { disease: Disease; level: Level; place: Place; outlook: Outlook; alert?: Alert; /** Why this place is here, when nobody chose it. */ lead?: string; onClear: () => void; onMonths: () => void }) {
   const rare = disease === "mpox", { forecast, lastComplete } = outlook, { event, name } = DISEASE[disease];
-  const weekly = useWeekly(disease, level, rare ? null : place.id), course = rare ? outlook.state : weekly.course;
+  const weekly = useWeekly(disease, level, rare ? null : place.id), course = rare ? outlook.state : (weekly.course ?? weekly.last);
   const [range, setRange] = useState<"104" | "9999">("104");
   const [now, before, year, , deaths] = place.tally, years = Object.keys(place.years ?? {}).map(Number).sort((a, b) => b - a);
   // Only dengue has a forecast smaller than a region.
@@ -24,8 +24,11 @@ export function Detail({ disease, level, place, outlook, alert, onMonths }: { di
   return (
     <section className={`panel detail ${alert?.grade ?? ""}`} aria-label="Local selecionado">
       <header className="who">
-        <div><h2>{titleOf(place, disease, level)}</h2><p>{place.within}, {count(place.people)} hab.</p></div>
+        <div>{lead && <span className="lead">{lead}</span>}<h2>{titleOf(place, disease, level)}</h2><p>{place.within}, {count(place.people)} hab.</p></div>
+        <div className="acts">
         <button type="button" className="go" onClick={onMonths}>Mês a mês<svg width="7" height="11" viewBox="0 0 7 11" fill="none" stroke="currentColor" strokeWidth="1.600" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m1.200 1.200 4.300 4.300-4.300 4.300" /></svg></button>
+        {!lead && <button type="button" className="clear" aria-label="Limpar a seleção" onClick={onClear}><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.600" strokeLinecap="round" aria-hidden><path d="m2.500 2.500 7 7M9.500 2.500l-7 7" /></svg></button>}
+        </div>
       </header>
       {alert && <p className="alert"><Mark grade={alert.grade} size={16} />{alert.reason}</p>}
       <div className="reading">
@@ -42,8 +45,8 @@ export function Detail({ disease, level, place, outlook, alert, onMonths }: { di
       </div>
       {place.reasons && <><h3>O que pesa na previsão{lent && " da região"}</h3><ReasonDots reasons={place.reasons} /></>}
       <div className="row"><h3>{rare ? "Casos por semana no estado inteiro" : "Casos por semana"}</h3><Segmented label="Período" value={range} options={[["104", "2 anos"], ["9999", disease === "dengue" ? "Desde 2015" : "Desde 2019"]]} onChange={setRange} /></div>
-      {course ? (
-        <Columns
+      {course && !weekly.failed ? (
+        <Columns stale={!rare && !weekly.course}
           first={course.first} weeks={Number(range)} complete={lastComplete} label={`${name} por semana, ${place.name}`} series={[{ name: "Casos", color: C.bone, values: course.cases }]}
           extra={(i) => [...(course.probable ? [["Prováveis", count(course.probable[i])] as [string, string]] : []), ["Mortes", count(course.deaths[i])]]}
         />
