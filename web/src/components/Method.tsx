@@ -53,7 +53,7 @@ export function Method({ scores, data }: { scores: AllScores; data: Snapshot }) 
           <p className="links">{SOURCES.map(([name, url]) => <a key={url} href={url} target="_blank" rel="noreferrer">{name}</a>)}</p>
         </div>
       </section>
-      <Panel title="Dengue: a chance se confirma?" note="Dentro do anel, acertou em cheio" tools={tools}><Honesty bands={s.bands} /></Panel>
+      <Panel title="Dengue: a chance se confirma?" note="Dentro da moldura, acertou em cheio" tools={tools}><Honesty bands={s.bands} /></Panel>
       <Panel title="Dengue: antecedência dos avisos" note={`${count(s.lead[0].outbreaks)} primeiros surtos`} tools={tools}><LeadDots lead={s.lead} /><p className="aside">Parte dos primeiros surtos de cada temporada que teve chance de 10% ou mais antes, sem contar lugares que já pareciam em surto.</p></Panel>
       <Panel title="Acerto no teste" className="versus" note="Precisão média, de 0 a 1. Quanto maior, melhor"
         tools={<>{table === "dengue" && tools}<Segmented label="Tabela" value={table} options={[["all", "Todas as doenças"], ["dengue", "Dengue por temporada"]]} onChange={setTable} /></>}>

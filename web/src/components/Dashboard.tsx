@@ -8,7 +8,8 @@ import { DISEASE } from "@/lib/scales";
 import { allAlerts, alertsOf, type Alert, type AllScores } from "@/lib/situation";
 import type { Disease, Level, Snapshot } from "@/lib/types";
 import { AlertCenter, DiseaseList } from "./Alerts";
-import { Logo } from "./brand";
+import { Arrow, Logo } from "./brand";
+import { Glyph } from "./Glyph";
 import { History } from "./History";
 import { Method } from "./Method";
 import { Replay } from "./Replay";
@@ -35,15 +36,15 @@ export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores 
   return (
     <div className="shell">
       <aside className="rail">
-        <div className="brand"><Logo size={28} /><div><b>Outbreak Watch</b><span>Rio Grande do Sul</span></div></div>
+        <div className="brand"><Logo /><b>Outbreak<br />Watch <small>(RS)</small></b></div>
         <DiseaseList data={data} disease={general ? null : disease} alerts={alerts} onSelect={pick} />
         <nav className="more" aria-label="Sobre os dados">{MORE.map(([key, text]) => <button key={key} type="button" aria-current={key === view ? "page" : undefined} onClick={() => change({ view: key })}>{text}</button>)}<Link href="/marca">Marca</Link></nav>
-        <div className="imprint"><p>Semana {week.week} de {week.year}<br />Dados até {longDate(addDays(data.lastWeek, 6))}</p><p>Estudo independente. Não é um alerta oficial de saúde.</p></div>
+        <div className="imprint"><Glyph text={String(week.week)} across={13} part={week.week / 52} /><p>Semana {week.week} de {week.year}<br />Dados até {longDate(addDays(data.lastWeek, 6))}</p><p>Estudo independente. Não é um alerta oficial de saúde.</p></div>
       </aside>
       <main>
         <header className="top">
           {general ? <div><h1>{view === "metodo" ? "Método" : "Respiratórias"}</h1><p>{view === "metodo" ? "O que é contado, como cada previsão é feita e quanto ela acerta." : "Covid, influenza, VSR e outros vírus que levaram gente ao hospital, lado a lado."}</p></div>
-            : <div><h1>{DISEASE[disease].name}</h1><p><b className={line.way > 0 ? "up" : line.way < 0 ? "down" : ""}>{line.start}{line.way || line.start === "Estável" ? "." : ""}</b> {line.text} {line.places}</p></div>}
+            : <div><h1>{DISEASE[disease].name}</h1><p>{line.way !== 0 && <Arrow up={line.way > 0} />}<b>{line.start}{line.way || line.start === "Estável" ? "." : ""}</b> {line.text} {line.places}</p></div>}
           {!general && <nav className="views" aria-label="Telas">{VIEWS.map(([key, text]) => <button key={key} type="button" aria-current={key === view ? "page" : undefined} onClick={() => change({ view: key })}>{text}</button>)}</nav>}
           <AlertCenter alerts={alerts} onSelect={go} />
         </header>

@@ -5,7 +5,7 @@ import { addDays, addWeeks, count, decimal, per100k, shortDate, span, weeksBetwe
 import { C } from "@/lib/palette";
 import { VIRUS } from "@/lib/scales";
 import type { Snapshot, Virus } from "@/lib/types";
-import { Move } from "./brand";
+import { Fact, Move } from "./brand";
 import { Columns, virusStacks } from "./charts";
 import { Legend, Panel, Segmented } from "./ui";
 
@@ -14,7 +14,7 @@ const total = (values: number[]) => values.reduce((a, b) => a + b, 0);
 export function Respiratory({ data }: { data: Snapshot }) {
   const { respiratory: r, regions } = data;
   const [weeks, setWeeks] = useState<"52" | "156" | "9999">("156");
-  const { series, under } = useMemo(() => virusStacks(r.byVirus), [r]), stacks = [...series, under], deaths = useMemo(() => [{ name: "Mortes", color: C.bone, values: r.deaths }], [r]);
+  const { series, under } = useMemo(() => virusStacks(r.byVirus), [r]), stacks = [...series, under], deaths = useMemo(() => [{ name: "Mortes", color: C.white, values: r.deaths }], [r]);
   const last = weeksBetween(r.first, r.lastComplete);
   const recent = (values: number[]) => total(values.slice(last - 3, last + 1)), earlier = (values: number[]) => total(values.slice(last - 7, last - 3));
   const cases = total(stacks.map((s) => recent(s.values)));
@@ -25,10 +25,10 @@ export function Respiratory({ data }: { data: Snapshot }) {
   return (
     <div className="respiratory">
       <dl className="facts">
-        <div><dt>Internações e casos graves</dt><dd>{count(cases)}</dd><p><Move now={cases} before={total(stacks.map((s) => earlier(s.values)))} /> que nas 4 anteriores</p></div>
-        <div><dt>Em UTI</dt><dd>{count(recent(r.intensive))}</dd><p>{share(recent(r.intensive))}</p></div>
-        <div><dt>Mortes</dt><dd>{count(recent(r.deaths))}</dd><p>{share(recent(r.deaths))}</p></div>
-        <div><dt>Período</dt><dd>{span(addWeeks(r.lastComplete, -3), 4)}</dd><p>As semanas depois de {shortDate(addDays(r.lastComplete, 6))} ainda estão incompletas</p></div>
+        <Fact wide label="Internações e casos graves" value={count(cases)}><Move now={cases} before={total(stacks.map((s) => earlier(s.values)))} /> que nas 4 anteriores</Fact>
+        <Fact label="Em UTI" value={count(recent(r.intensive))}>{share(recent(r.intensive))}</Fact>
+        <Fact label="Mortes" value={count(recent(r.deaths))}>{share(recent(r.deaths))}</Fact>
+        <Fact label="Período" value={<span className="word">{span(addWeeks(r.lastComplete, -3), 4)}</span>}>Depois de {shortDate(addDays(r.lastComplete, 6))}, ainda incompleto</Fact>
       </dl>
       <Panel title="Casos graves por vírus" className="wide" note="Acima da linha, o vírus foi identificado. Abaixo, ninguém soube qual era"
         tools={<><Legend items={stacks.map((s) => ({ color: s.color, text: s.name }))} /><Segmented label="Período" value={weeks} options={[["52", "1 ano"], ["156", "3 anos"], ["9999", "Desde 2019"]]} onChange={setWeeks} /></>}>

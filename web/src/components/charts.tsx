@@ -2,12 +2,12 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { scaleLinear, scaleLog, scaleSqrt } from "d3-scale";
-import { curveCardinal, curveCardinalClosed, lineRadial } from "d3-shape";
 import { fit, shape, type Dot } from "@/lib/dots";
 import { addWeeks, count, epiWeek, longDate, monthName, seasonOf, weeksBetween } from "@/lib/format";
 import { C } from "@/lib/palette";
 import { REASONS, VIRUS } from "@/lib/scales";
 import type { Outlook, Reasons, Virus } from "@/lib/types";
+import { digits, Num } from "./Glyph";
 import { TipRows, useSize, useTip } from "./ui";
 
 const weekTitle = (sunday: string) => `Semana ${epiWeek(sunday).week}, ${longDate(sunday)}`;
@@ -19,28 +19,25 @@ export function Spark({ values, width = 78, height = 18, whole = false }: { valu
     <svg className="spark" width={width} height={height} aria-hidden>
       {values.map((v, i) => {
         const h = v ? Math.max(1.5, (v / top) * height) : 0;
-        return <rect key={i} x={i * step} y={height - h} width={Math.max(1, step - 1)} height={h} className={i >= values.length - 4 ? "new" : ""} opacity={!whole && i === values.length - 1 ? 0.45 : 1} />;
+        return <rect key={i} x={i * step} y={height - h} width={Math.max(1, step - 1.2)} height={h} className={i >= values.length - 4 ? "new" : ""} opacity={!whole && i === values.length - 1 ? 0.45 : 1} />;
       })}
     </svg>
   );
 }
 
-const SIDE = 7;
-/** What pushed the chance up or down, from the strongest to the weakest. The dots leave the middle on the side they pushed to. */
+const SIDE = 8;
+/** What pushed the chance up or down, from the strongest to the weakest. The bars leave the middle on the side they pushed to. */
 export function ReasonDots({ reasons }: { reasons: Reasons }) {
   const rows = (Object.keys(REASONS) as (keyof Reasons)[]).map((key) => ({ key, value: reasons[key] })).sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
-  const most = Math.max(...rows.map((r) => Math.abs(r.value)), 2);
+  const most = Math.max(...rows.map((r) => Math.abs(r.value)), 2), bars = (cells: number[]) => cells.map((n) => `M${n * 5 - 1.5} -5h3v10h-3z`).join(""), all = Array.from({ length: SIDE * 2 }, (_, i) => (i < SIDE ? i - SIDE : i - SIDE + 1));
   return (
     <ul className="reasons">
       {rows.map(({ key, value }) => {
-        const lit = Math.abs(value) < 0.3 ? 0 : Math.max(1, Math.round((Math.abs(value) / most) * SIDE)), way = Math.sign(value);
+        const lit = Math.abs(value) < 0.3 ? 0 : Math.max(1, Math.round((Math.abs(value) / most) * SIDE)), on = all.filter((n) => Math.sign(n) === Math.sign(value) && Math.abs(n) <= lit);
         return (
-          <li key={key} className={lit ? (way > 0 ? "rises" : "falls") : ""}>
+          <li key={key} className={value > 0 ? "rises" : "falls"}>
             <span>{REASONS[key]}</span>
-            <svg viewBox={`${-SIDE * 9 - 6} -6 ${SIDE * 18 + 12} 12`} aria-hidden>
-              <path d="M0-5V5" className="middle" />
-              {Array.from({ length: SIDE * 2 }, (_, i) => { const n = i < SIDE ? i - SIDE : i - SIDE + 1, on = Math.sign(n) === way && Math.abs(n) <= lit; return <circle key={n} cx={n * 9} r={on ? 3.3 - Math.abs(n) * 0.13 : 1.2} className={on ? "on" : ""} style={{ animationDelay: `${Math.abs(n) * 45}ms` }} />; })}
-            </svg>
+            <svg viewBox={`${-SIDE * 5 - 2} -5 ${SIDE * 10 + 4} 10`} preserveAspectRatio="none" aria-hidden><path d={bars(all.filter((n) => !on.includes(n)))} className="off" /><path d="M-.5-5h1V5h-1z" className="middle" /><path d={bars(on)} className="on" /></svg>
             <em>{!lit ? "neutro" : value > 0 ? (value > 1.5 ? "sobe muito" : "sobe") : value < -1.5 ? "desce muito" : "desce"}</em>
           </li>
         );
@@ -81,7 +78,7 @@ function useGlide(goal: number[] | null): number[] | null {
 }
 
 /**
- * Weeks as columns of dots, each one worth the same number of cases. `under` hangs below the line, away from the others.
+ * Weeks as columns of pixels, each one worth the same number of cases. `under` hangs below the line, away from the others.
  * The last four complete weeks are the bright ones, and those after `complete` are still filling up.
  */
 export function Columns({ first, series, under, weeks, complete, label, extra, noun = ["caso", "casos"], stale }: {
@@ -162,25 +159,25 @@ function seasonsOf(outlook: Outlook, start: 1 | 10) {
   // A first season cut short would look like a quiet one, and a year without cases says nothing.
   const shown = [...all].filter(([season, values]) => season >= now - 6 && (season === now || (values.length > 45 && total(values) > 0)));
   const largest = shown.reduce((a, b) => (total(b[1]) > total(a[1]) ? b : a), [0, []] as [number, number[]])[0];
-  const color = (season: number) => (season === now ? C.bone : season === largest ? C.ember : season === now - 1 ? "#a09e98" : "#3f3f42");
+  const color = (season: number) => (season === now ? C.white : season === largest ? "#565656" : season === now - 1 ? "#9a9a9a" : C.line);
   const name = (season: number) => (start === 10 ? `${season - 1}/${String(season).slice(2)}` : String(season));
   return { shown, now, largest, color, name };
 }
 
-/** The year as a clock, with January on top. This season runs around it and stops at its last week, like the dot in the mark. */
+const RAYS = 13;
+/** The year as a clock, with January on top. Each week is a ray of lights: white for this season, over the grey of the largest one, and a notch where the last one was. */
 export const YearClock = memo(function YearClock({ outlook, start, log, name: disease }: { outlook: Outlook; start: 1 | 10; log: boolean; name: string }) {
   const [box, { width, height, unit }] = useSize<HTMLDivElement>();
   const { show, hide, tip } = useTip(), [week, setWeek] = useState<number | null>(null);
   const { shown, now, largest, color, name } = useMemo(() => seasonsOf(outlook, start), [outlook, start]);
-  const side = Math.min(height, width * 0.56), middle = side / 2, outer = middle - 18 * unit, inner = outer * 0.24, shift = start === 10 ? 39 : 0;
+  const side = Math.min(height, width * 0.6), middle = side / 2, outer = middle - 21 * unit, inner = outer * 0.3, shift = start === 10 ? 39 : 0, step = (outer - inner) / RAYS;
   const peak = Math.max(...shown.flatMap(([, v]) => v), 4), floor = peak > 9000 ? 10 : 1;
-  const far = log ? scaleLog([floor, peak * 1.3], [inner, outer]).clamp(true) : scaleSqrt([0, peak], [inner, outer]);
-  const reach = (v: number) => far(log ? Math.max(v, floor) : v), turn = (i: number) => (((i + shift) % 52) / 52) * 2 * Math.PI;
-  const at = (i: number, v: number): [number, number] => { const a = turn(i) - Math.PI / 2, r = reach(v); return [middle + r * Math.cos(a), middle + r * Math.sin(a)]; };
-  const draw = (v: number[], closed = false) => lineRadial<number>().angle((_, i) => ((Math.min(i, 51) + shift) / 52) * 2 * Math.PI).radius((n) => reach(n)).curve(closed ? curveCardinalClosed.tension(0.4) : curveCardinal.tension(0.4))(v.slice(0, 52))!;
-  const current = shown.find(([s]) => s === now)![1], top = shown.find(([s]) => s === largest)?.[1], last = Math.min(51, current.length - 1), [x, y] = at(last, current[last]);
-  const rings = (log ? [10, 100, 1000, 10000] : scaleSqrt([0, peak], [0, 1]).ticks(3)).filter((t) => t > floor && t <= peak && reach(t) < outer - 9 * unit), sum = (v: number[], to = v.length) => v.slice(0, to).reduce((a, b) => a + b, 0);
-  const keys = [now, now - 1, largest].filter((s, i, list) => list.indexOf(s) === i && shown.some(([q]) => q === s)), most = Math.max(...keys.map((s) => sum(shown.find(([q]) => q === s)![1], last + 1)), 1);
+  const scale = log ? scaleLog([floor, peak], [1, RAYS]).clamp(true) : scaleSqrt([0, peak], [0, RAYS]);
+  /** How many lights a count is worth. A single case still has one. */
+  const lights = (v: number) => (v ? Math.max(1, Math.round(scale(Math.max(v, log ? floor : 0)))) : 0);
+  const current = shown.find(([s]) => s === now)![1], top = shown.find(([s]) => s === largest)?.[1] ?? [], before = shown.find(([s]) => s === now - 1)?.[1] ?? [], last = Math.min(51, current.length - 1);
+  const sum = (v: number[], to = v.length) => v.slice(0, to).reduce((a, b) => a + b, 0), keys = [now, now - 1, largest].filter((s, i, list) => list.indexOf(s) === i && shown.some(([q]) => q === s)), most = Math.max(...keys.map((s) => sum(shown.find(([q]) => q === s)![1], last + 1)), 1);
+  const ray = (from: number, to: number) => `M0 ${-(inner + from * step + step * 0.2)}V${-(inner + to * step)}`, dash = `${step * 0.7} ${step * 0.3}`;
   return (
     <div ref={box} className="chart clock">
       {side > 60 && (
@@ -192,22 +189,22 @@ export const YearClock = memo(function YearClock({ outlook, start, log, name: di
               const i = (Math.round(((Math.atan2(dy, dx) + Math.PI / 2 + 2 * Math.PI) / (2 * Math.PI)) * 52) + 52 - shift) % 52, rows = shown.filter(([, v]) => v[i] !== undefined).map(([s, v]): [string, string, string] => [name(s), count(v[i]), color(s)]).reverse();
               setWeek(i); show(e, <TipRows title={`${i + 1}ª semana ${start === 10 ? "da temporada" : "do ano"}`} rows={rows} />);
             }}>
-            <defs><radialGradient id="petal" gradientUnits="userSpaceOnUse" cx="0" cy="0" r={outer}><stop offset="0.2" stopColor={C.ember} stopOpacity="0" /><stop offset="1" stopColor={C.ember} stopOpacity="0.42" /></radialGradient></defs>
-            {Array.from({ length: 52 }, (_, i) => { const a = (i / 52) * 2 * Math.PI - Math.PI / 2, r = outer + 4 * unit; return <circle key={i} cx={middle + r * Math.cos(a)} cy={middle + r * Math.sin(a)} r={i % 13 === 0 ? 0 : 0.8 * unit} className="bezel" />; })}
-            {[0, 3, 6, 9].map((n) => { const a = (n / 12) * 2 * Math.PI - Math.PI / 2, r = outer + 6 * unit; return <text key={n} x={middle + r * Math.cos(a)} y={middle + r * Math.sin(a)} dy="0.34em" textAnchor="middle">{monthName(n)}</text>; })}
-            {rings.map((t) => <circle key={t} className="orbit" cx={middle} cy={middle} r={reach(t)} />)}
-            <g transform={`translate(${middle} ${middle})`} fill="none" strokeLinejoin="round" strokeLinecap="round">
-              {shown.filter(([s]) => s !== now && s !== largest).map(([s, v]) => <path key={s} d={draw(v)} stroke={color(s)} strokeWidth={s === now - 1 ? 1.5 : 1} />)}
-              {top && largest !== now && <path d={draw(top, top.length > 50)} stroke={C.ember} strokeWidth={1.6} fill="url(#petal)" />}
-              {current.length > 1 && <path className="hand" pathLength={1} d={draw(current)} stroke={C.bone} strokeWidth={2.6} />}
+            {[0, 3, 6, 9].map((n) => { const a = (n / 12) * 2 * Math.PI - Math.PI / 2, r = outer + 11 * unit; return <text key={n} x={middle + r * Math.cos(a)} y={middle + r * Math.sin(a)} dy="0.34em" textAnchor="middle">{monthName(n)}</text>; })}
+            <g transform={`translate(${middle} ${middle})`} strokeDasharray={dash}>
+              {Array.from({ length: 52 }, (_, i) => {
+                const mine = i <= last ? lights(current[i]) : 0, most = lights(top[i] ?? 0), past = lights(before[i] ?? 0);
+                return (
+                  <g key={i} transform={`rotate(${(((i + shift) % 52) / 52) * 360})`} strokeWidth={2.7 * unit} className={week === i ? "ray over" : "ray"}>
+                    <path d={ray(0, RAYS)} className="off" />{largest !== now && most > mine && <path d={ray(mine, most)} className="top" />}{mine > 0 && <path d={ray(0, mine)} className={i === last ? "now last" : "now"} />}{past > mine && <path d={ray(past - 1, past)} className="past" />}
+                  </g>
+                );
+              })}
             </g>
-            {rings.map((t) => <text key={t} className="orbit-name" x={middle} y={middle + reach(t)} dy="0.32em" textAnchor="middle">{t >= 1000 ? `${t / 1000} mil` : count(t)}</text>)}
-            {week !== null && <><line className="spoke" x1={middle + inner * Math.sin(turn(week))} y1={middle - inner * Math.cos(turn(week))} x2={middle + outer * Math.sin(turn(week))} y2={middle - outer * Math.cos(turn(week))} />{shown.filter(([, v]) => v[week] !== undefined).map(([s, v]) => <circle key={s} cx={at(week, v[week])[0]} cy={at(week, v[week])[1]} r={2.4 * unit} fill={color(s)} />)}</>}
-            <circle className="tip-ring" cx={x} cy={y} r={7.5 * unit} /><circle className="ring" cx={x} cy={y} r={4.6 * unit} fill={C.bone} />
+            {(() => { const { wide, d } = digits(String(last + 1)), size = 2.5 * unit; return <path className="digits" d={d} transform={`translate(${middle - (wide * size) / 2} ${middle - 3.5 * size}) scale(${size})`} />; })()}
           </svg>
           <div className="clock-key">
             <h3>{start === 10 ? "Da temporada até aqui" : "Do ano até aqui"}</h3>
-            <ul>{keys.map((s) => { const v = shown.find(([q]) => q === s)![1], n = sum(v, last + 1); return <li key={s} style={{ color: color(s) }}><b>{count(n)}</b><span>{name(s)}{s === largest && ", a maior"}</span><i style={{ width: `${Math.max(1.5, (n / most) * 100)}%` }} /></li>; })}</ul>
+            <ul>{keys.map((s) => { const v = shown.find(([q]) => q === s)![1], n = sum(v, last + 1); return <li key={s} style={{ color: color(s) }}><Num>{count(n)}</Num><span>{name(s)}{s === largest && ", a maior"}</span><i style={{ width: `${Math.max(1.5, (n / most) * 100)}%` }} /></li>; })}</ul>
           </div>
         </>
       )}
@@ -220,7 +217,7 @@ const stackOf = (virus: Virus, byVirus: Record<Virus, number[]>): Stack => ({ ..
 /** The viruses that were identified, and apart from them the cases that nobody could name. */
 export const virusStacks = (byVirus: Record<Virus, number[]>) => ({ series: (["covid", "influenza", "rsv", "other virus"] as Virus[]).map((v) => stackOf(v, byVirus)), under: stackOf("unspecified", byVirus) });
 
-/** What the forecast said, as a ring, and what happened, as a dot. Inside the ring, the chance was right. */
+/** What the forecast said, as a frame, and what happened, as a pixel. Inside the frame, the chance was right. */
 export function Honesty({ bands }: { bands: { said: number; happened: number; examples: number }[] }) {
   const { show, hide, tip } = useTip();
   return (
@@ -247,7 +244,7 @@ export function LeadDots({ lead }: { lead: { weeks: number; warned: number }[] }
     <ul className="lead">
       {lead.map((l) => {
         const lit = Math.round(l.warned * TEN), d = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `M${8 + ((from + i) % 10) * 16} ${8 + Math.floor((from + i) / 10) * 16}h0`).join("");
-        return <li key={l.weeks}><div><b>{Math.round(l.warned * 100)}%</b><span>{l.weeks === 1 ? "1 semana antes" : `${l.weeks} semanas antes`}</span></div><svg viewBox="0 0 160 32" role="img" aria-label={`${lit} de cada ${TEN}`}><path d={d(lit, TEN)} className="off" /><path d={d(0, lit)} className="on" /></svg></li>;
+        return <li key={l.weeks}><div><Num>{`${Math.round(l.warned * 100)}%`}</Num><span>{l.weeks === 1 ? "1 semana antes" : `${l.weeks} semanas antes`}</span></div><svg viewBox="0 0 160 32" role="img" aria-label={`${lit} de cada ${TEN}`}><path d={d(lit, TEN)} className="off" /><path d={d(0, lit)} className="on" /></svg></li>;
       })}
     </ul>
   );

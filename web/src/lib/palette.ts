@@ -1,6 +1,6 @@
-/** The brand in values. Bone is what was counted, ember is risk and what rises, mineral is what falls, and graphite is everything else. */
+/** The brand in values. White is what was counted, red is danger and what rises, yellow is what the reader chose, and grey is everything else. */
 export const C = {
-  black: "#0b0b0c", graphite: "#141415", raised: "#1b1b1d", strong: "#29292c", line: "#252527",
-  bone: "#f2f0eb", soft: "#b7b5b0", muted: "#8b8984", faint: "#4a4a4d",
-  ember: "#f25a38", mineral: "#7fb0a8",
+  page: "#1a1a1a", black: "#000000", raised: "#1b1b1b", strong: "#2b2b2b", line: "#242424",
+  white: "#ffffff", soft: "#b8b8b8", muted: "#8f8f8f", faint: "#4c4c4c", light: "#e3e3e3",
+  red: "#d71921", yellow: "#ffc700",
 } as const;

@@ -4,14 +4,15 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Point } from "@/lib/atlas";
 import { LABEL, Stage, WAYS, type Flag } from "@/lib/stage";
 import type { Level } from "@/lib/types";
+import { SHAPES } from "./Alerts";
 import { useSize } from "./ui";
 
 type Props = {
   label: string;
   level: Level;
   color: (id: number) => string;
-  /** How large the dots of a place are, from 0 to 1. */
-  weight: (id: number) => number;
+  /** Regions that are shown as one have the same group. */
+  group?: (id: number) => number;
   /** What the reader chose: one place, or the regions that make up a larger one. The view leans towards it, a little. */
   selected?: number[];
   /** The regions that go together with one. */
@@ -31,10 +32,10 @@ type Props = {
 const NONE: Flag[] = [], NOWHERE: number[] = [];
 
 /**
- * The state as a field of dots. They grow and light up with the risk, and an alert is a wave that spreads from dot to dot.
+ * The state on a panel of lights. They brighten with the risk, and an alert is a red wave that spreads from one to the next.
  * The ranking beside it holds the same data for the keyboard.
  */
-export const StateMap = memo(function StateMap({ label, level, color, weight, selected = NOWHERE, kin, alerts = NONE, lit = null, onSelect, onHover, top: above = 0, bottom: below = 0, zoom, quick = false }: Props) {
+export const StateMap = memo(function StateMap({ label, level, color, group, selected = NOWHERE, kin, alerts = NONE, lit = null, onSelect, onHover, top: above = 0, bottom: below = 0, zoom, quick = false }: Props) {
   const [box, { width, height, unit }] = useSize<HTMLDivElement>(), names = useRef<SVGSVGElement>(null), stage = useRef<Stage>(null), [times, setTimes] = useState(1);
   // A click comes with rounded coordinates, so the place is the one that was under the pointer when it went down.
   const pressed = useRef<number | null>(null), drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -44,7 +45,7 @@ export const StateMap = memo(function StateMap({ label, level, color, weight, se
   useLayoutEffect(() => { const made = new Stage(box.current!, names.current!, setTimes); stage.current = made; return () => { made.destroy(); stage.current = null; }; }, [box]);
   useLayoutEffect(() => { if (ready) stage.current!.size(width, height, unit, top, bottom); }, [ready, width, height, unit, top, bottom]);
   useLayoutEffect(() => { if (ready) stage.current!.alarm(alerts, lit); }, [ready, alerts, lit]);
-  useLayoutEffect(() => { if (ready) stage.current!.paint({ level, color, weight, quick }); }, [ready, level, color, weight, quick]);
+  useLayoutEffect(() => { if (ready) stage.current!.paint({ level, color, group, quick }); }, [ready, level, color, group, quick]);
   useLayoutEffect(() => { if (ready) stage.current!.choose(selected); }, [ready, selected]);
 
   const at = (e: { clientX: number; clientY: number }): Point => { const r = box.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -78,7 +79,7 @@ export const StateMap = memo(function StateMap({ label, level, color, weight, se
     >
       <svg ref={names} className="callouts" width={width} height={height} aria-hidden>
         {[...alerts].reverse().map((flag) => (
-          <g key={flag.id} data-id={flag.id} className={`${flag.grade} ${flag.id === lit || selected.includes(flag.id) ? "lit" : ""}`}>
+          <g key={flag.id} data-id={flag.id} className={`${flag.grade} ${flag.id === lit ? "lit" : ""} ${selected.includes(flag.id) ? "lit chosen" : ""}`}>
             {WAYS.map(([far, dx, dy], way) => {
               const reach = LABEL.reach * far * unit, x = dx * (reach + LABEL.gap * unit);
               return (
@@ -88,9 +89,7 @@ export const StateMap = memo(function StateMap({ label, level, color, weight, se
                 </g>
               );
             })}
-            <circle className="ground" r={(flag.grade === "critical" ? 8.5 : 6.5) * unit} />
-            {flag.grade === "critical" && <circle className="ring" r={6.6 * unit} strokeWidth={1.7 * unit} />}
-            <circle className="mark" r={(flag.grade === "serious" ? 4.4 : 3.7) * unit} strokeWidth={1.7 * unit} />
+            <g className="mark" transform={`scale(${0.62 * unit})`}><rect x="-14" y="-14" width="28" height="28" rx="6" /><path d={SHAPES[flag.grade].edge} className="edge" /><path d={SHAPES[flag.grade].core} fill="#fff" /></g>
           </g>
         ))}
       </svg>

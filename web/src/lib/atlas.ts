@@ -63,28 +63,35 @@ export function shapeAt(level: Level, x: number, y: number): number {
   return shapes.findIndex(({ box, path }) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3] && probe.isPointInPath(path, x, y));
 }
 
-const ROW = Math.sqrt(3) / 2;
 /**
- * The dots of every shape, on one hexagonal grid that belongs to the map. Each depth halves the distance between them and
- * brings only the new ones, so that coming closer adds dots between those already there. Three numbers for each: x, y and its shape.
+ * The pixels of every shape, on one square grid that belongs to the map. Each depth halves the distance between them and
+ * brings only the new ones, so that coming closer splits each pixel into four. Three numbers for each: x, y and its shape.
  */
 export function lattice(level: Level, pitch: number, depth: number): { points: Float32Array<ArrayBuffer>; at: Ranges } {
-  const step = pitch / 2 ** depth, line = step * ROW, found: number[] = [], at: Ranges = [];
+  const step = pitch / 2 ** depth, found: number[] = [], at: Ranges = [];
   atlas()[level].shapes.forEach((shape, s) => {
-    const start = found.length / 3, first = Math.ceil(shape.box[1] / line), rows: number[][] = Array.from({ length: Math.max(0, Math.floor(shape.box[3] / line) - first + 1) }, () => []);
+    const start = found.length / 3, first = Math.ceil(shape.box[1] / step), rows: number[][] = Array.from({ length: Math.max(0, Math.floor(shape.box[3] / step) - first + 1) }, () => []);
     for (const part of shape.parts) part.forEach(([ax, ay], i) => {
       const [bx, by] = part[(i + 1) % part.length], low = Math.min(ay, by), high = Math.max(ay, by);
-      for (let j = Math.ceil(low / line); j * line < high; j++) rows[j - first]?.push(ax + ((j * line - ay) / (by - ay)) * (bx - ax));
+      for (let j = Math.ceil(low / step); j * step < high; j++) rows[j - first]?.push(ax + ((j * step - ay) / (by - ay)) * (bx - ax));
     });
     rows.forEach((cuts, r) => {
-      const j = first + r, shift = j % 2 ? 0.5 : 0;
+      const j = first + r;
       cuts.sort((a, b) => a - b);
-      for (let c = 0; c + 1 < cuts.length; c += 2) for (let i = Math.ceil(cuts[c] / step - shift); (i + shift) * step < cuts[c + 1]; i++) {
-        if (depth && !shift && (i - j / 2) % 2 === 0) continue;
-        found.push((i + shift) * step, j * line, s);
-      }
+      for (let c = 0; c + 1 < cuts.length; c += 2) for (let i = Math.ceil(cuts[c] / step); i * step < cuts[c + 1]; i++) if (!depth || i % 2 || j % 2) found.push(i * step, j * step, s);
     });
     at.push([start, found.length / 3 - start]);
   });
   return { points: new Float32Array(found), at };
+}
+
+/** The pixels of the first depth that end a region, or a group of them: 1 when the next one to the right is of another, 2 when the one below is, 3 for both. */
+export function borders(pitch: number, group: (id: number) => number): Map<string, number> {
+  const { points } = lattice("region", pitch, 0), { shapes } = atlas().region, owner = new Map<string, number>(), out = new Map<string, number>(), key = (i: number, j: number) => `${i},${j}`;
+  for (let k = 0; k < points.length; k += 3) owner.set(key(Math.round(points[k] / pitch), Math.round(points[k + 1] / pitch)), group(shapes[points[k + 2]].id));
+  for (const [at, mine] of owner) {
+    const [i, j] = at.split(",").map(Number), ends = (next: string) => owner.has(next) && owner.get(next) !== mine, sides = (ends(key(i + 1, j)) ? 1 : 0) + (ends(key(i, j + 1)) ? 2 : 0);
+    if (sides) out.set(at, sides);
+  }
+  return out;
 }

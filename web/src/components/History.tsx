@@ -5,12 +5,11 @@ import { scaleLinear } from "d3-scale";
 import { fit, shape, type Dot } from "@/lib/dots";
 import { addDays, change, count, monthName, shortDate } from "@/lib/format";
 import { LEAST, monthsOf, turnsOf, usualFor, type Month } from "@/lib/months";
-import { C } from "@/lib/palette";
 import { band, DISEASE, heatBands, MOVE } from "@/lib/scales";
 import { placesOf, type AllScores, type Place } from "@/lib/situation";
 import type { Level, Snapshot } from "@/lib/types";
 import { useWeekly } from "@/lib/useWeekly";
-import { Move, Ruler } from "./brand";
+import { Arrow, Fact, Move, Ruler } from "./brand";
 import type { Focus } from "./Dashboard";
 import { titleOf } from "./Detail";
 import { Macros } from "./Macros";
@@ -61,7 +60,7 @@ export function History({ data, scores, focus, onFocus }: { data: Snapshot; scor
         {months.length > 0 && <Now months={months} usual={usual} since={about.usual} until={shortDate(addDays(outlook.lastComplete, 6))} />}
       </div>
       {months.length ? <>
-        <Panel title={`${about.name} mês a mês`} className="bars" note={<>Os pontos <i className="up">acesos</i> passaram do comum para o mês. Embaixo, cada <i className="up">subida</i> e cada <i className="down">descida</i></>} tools={<Segmented label="Período" value={range} options={[["36", "3 anos"], ["9999", "Tudo"]]} onChange={setRange} />}>
+        <Panel title={`${about.name} mês a mês`} className="bars" note={"Em vermelho, o que passou do comum para o mês. Embaixo, cada subida e cada descida"} tools={<Segmented label="Período" value={range} options={[["36", "3 anos"], ["9999", "Tudo"]]} onChange={setRange} />}>
           <MonthBars months={months} usual={usual} last={Number(range)} label={`${about.name} por mês, ${name}`} />
         </Panel>
         <Panel title="Todos os anos" className="grid-panel" note={mode === "cases" ? about.counts : "Contra o mês anterior"}
@@ -83,11 +82,11 @@ function Now({ months, usual: all, since = 0, until }: { months: Month[]; usual:
   const year = yearOf(last.key), from = Math.max(since, year - 5, yearOf(months[0].key)), usual = all.get(last.key) ?? null, turn = turnsOf(months).at(-1), open = months.at(-1)!;
   return (
     <dl className="facts">
-      <div><dt>Último mês completo</dt><dd>{count(last.cases)}</dd><p>{capital(LONG[monthOf(last.key)])}{!open.whole && `, e mais ${count(open.cases)} até ${until}`}</p></div>
-      {before && <div><dt>Contra o mês anterior</dt><dd><Move now={last.cases} before={before.cases} /></dd><p>Eram {count(before.cases)} em {long(before.key)}</p></div>}
-      {same && <div><dt>Contra um ano antes</dt><dd><Move now={last.cases} before={same.cases} /></dd><p>Eram {count(same.cases)} em {long(same.key)}</p></div>}
-      <div><dt>Comum para {LONG[monthOf(last.key)]}</dt><dd>{usual === null ? "–" : count(usual)}</dd><p>{usual === null ? "Menos de 3 anos para comparar" : `Mediana de ${from} a ${year - 1}. Agora ${last.cases > usual * 1.25 ? "acima" : last.cases < usual * 0.8 ? "abaixo" : "perto"}`}</p></div>
-      <div><dt>Movimento</dt><dd className={turn?.open ? (turn.up ? "up" : "down") : ""}>{!turn?.open ? "Estável" : turn.early ? (turn.up ? "Voltando a subir" : "Começando a cair") : turn.up ? "Subindo" : "Descendo"}</dd><p>{turn ? turn.open ? `Desde ${long(turn.from.key)}, de ${count(turn.from.cases)} para ${count(turn.to.cases)}` : `Sem mudança clara desde ${long(turn.to.key)}` : "Sem subida nem descida clara"}</p></div>
+      <Fact label="Último mês completo" value={count(last.cases)}>{capital(LONG[monthOf(last.key)])}{!open.whole && `, e mais ${count(open.cases)} até ${until}`}</Fact>
+      {before && <Fact label="Contra o mês anterior" value={<Move now={last.cases} before={before.cases} />}>Eram {count(before.cases)} em {long(before.key)}</Fact>}
+      {same && <Fact label="Contra um ano antes" value={<Move now={last.cases} before={same.cases} />}>Eram {count(same.cases)} em {long(same.key)}</Fact>}
+      <Fact label={`Comum para ${LONG[monthOf(last.key)]}`} value={usual === null ? "–" : count(usual)}>{usual === null ? "Faltam anos para comparar" : `De ${from} a ${year - 1}. Agora, ${last.cases > usual * 1.25 ? "acima" : last.cases < usual * 0.8 ? "abaixo" : "perto"}`}</Fact>
+      <Fact label="Movimento" value={<span className="word">{turn?.open && <Arrow up={turn.up} size="0.6em" />}{!turn?.open ? "Estável" : turn.early ? (turn.up ? "Voltando a subir" : "Começando a cair") : turn.up ? "Subindo" : "Descendo"}</span>}>{turn ? turn.open ? `Desde ${short(turn.from.key)}: ${count(turn.from.cases)} → ${count(turn.to.cases)}` : `Desde ${long(turn.to.key)}` : "Nenhuma mudança clara"}</Fact>
     </dl>
   );
 }
@@ -133,8 +132,8 @@ function MonthBars({ months, usual, last, label }: { months: Month[]; usual: Usu
           <path className="usual" d={steps} />
           {tops.map((t) => <text key={t.key} className="peak" x={Math.max(m.left + 14 * unit, Math.min(width - 24 * unit, centre(t.key)))} y={y(t.cases) - 7 * unit} textAnchor="middle">{count(t.cases)}</text>)}
           {turns.filter((t) => place.has(t.to.key) && t.to.key !== shown[0].key).map((t) => {
-            const from = place.has(t.from.key) ? centre(t.from.key) : m.left, to = centre(t.to.key), a = t.up ? low : high, b = t.up ? high : low, bend = (to - from) / 2;
-            return <path key={t.from.key} className={`turn ${t.up ? "up" : "down"}`} d={`M${from} ${a}C${from + bend} ${a} ${to - bend} ${b} ${to} ${b}`} strokeDasharray={t.early ? "1 6" : undefined} />;
+            const from = place.has(t.from.key) ? centre(t.from.key) : m.left, to = centre(t.to.key), a = t.up ? low : high, b = t.up ? high : low;
+            return <path key={t.from.key} className={`turn ${t.up ? "up" : "down"}`} d={`M${from} ${a}L${to} ${b}`} strokeDasharray={t.early ? "2 4" : undefined} />;
           })}
           {shown.map((s, i) => s.key.endsWith("-01") && m.left + i * step < width - 150 * unit && <text key={s.key} className="tick" x={m.left + i * step} y={height - 5}>{yearOf(s.key)}</text>)}
           <text className="worth" x={width - m.right} y={height - 5} textAnchor="end">1 ponto = {plot.worth === 1 ? "1 caso" : `${count(plot.worth)} casos`}</text>
@@ -210,7 +209,7 @@ function Turns({ months }: { months: Month[] }) {
           const times = t.up ? (t.from.cases ? t.to.cases / t.from.cases : null) : t.to.cases ? t.from.cases / t.to.cases : null;
           return (
             <li key={t.from.key}>
-              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden><path d={t.up ? "M7 2 12.500 11h-11z" : "M7 12 1.500 3h11z"} fill={t.up ? C.ember : C.mineral} /></svg>
+              <Arrow up={t.up} size={15} />
               <div><b>{t.up ? "Subida" : "Descida"} de {t.months} {t.months === 1 ? "mês" : "meses"}{t.open && <em>{t.early ? "começando" : "em curso"}</em>}</b><small>{short(t.from.key)} a {short(t.to.key)}</small></div>
               <div><b>{count(t.from.cases)} → {count(t.to.cases)}</b><small>{times === null ? (t.up ? "a partir de zero" : "até zero") : `${t.up ? "×" : "÷"}${times >= 10 ? count(times) : times.toFixed(1).replace(".", ",")}`}</small></div>
             </li>

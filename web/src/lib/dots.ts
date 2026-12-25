@@ -18,7 +18,7 @@ export function fit(most: number, step: number, height: number, small: number, l
   return { worth: UNITS.at(-1)!, across: 1, pitch: small, rise: small };
 }
 
-/** Many dots as one shape: lines of no length with round ends. The browser draws thousands of them at once. */
+/** Many pixels as one shape: lines of no length with square ends. The browser draws thousands of them at once. */
 export function shape(dots: Dot[]): { width: number; d: string }[] {
   const sizes = Map.groupBy(dots, (p) => Math.max(0.35, Math.round(Math.sqrt(p.part) * 5) / 5));
   return [...sizes].map(([width, list]) => ({ width, d: list.map((p) => `M${p.x.toFixed(1)} ${p.y.toFixed(1)}h0`).join("") }));

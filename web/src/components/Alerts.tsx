@@ -6,21 +6,20 @@ import { DISEASE, GRADE } from "@/lib/scales";
 import type { Alert, Grade } from "@/lib/situation";
 import type { Disease, Snapshot } from "@/lib/types";
 import { Move } from "./brand";
+import { Num } from "./Glyph";
 import { Spark } from "./charts";
 import { usePopover } from "./ui";
 
 const GRADES: Grade[] = ["critical", "serious", "warning"];
 
-/** The logo's dot and ring, by grade: both, only the dot, or only the ring. The shape says it without the colour, and the map draws the same ones. */
-export function Mark({ grade, size = 14 }: { grade: Grade; size?: number }) {
-  const { color, name } = GRADE[grade];
-  return (
-    <svg className="mark" width={size} height={size} viewBox="-10 -10 20 20" role="img" aria-label={name}>
-      {grade === "critical" && <><circle r="4.600" fill="#fff" /><circle r="8.300" fill="none" stroke={color} strokeWidth="2.400" /></>}
-      {grade === "serious" && <circle r="6" fill={color} />}
-      {grade === "warning" && <circle r="5.200" fill="none" stroke={color} strokeWidth="2.200" />}
-    </svg>
-  );
+/** Three by three pixels, by grade: all of them, a cross, or only the edge. The shape says it without the colour, and the map draws the same ones. */
+export const SHAPES: Record<Grade, { edge: string; core: string }> = (() => {
+  const draw = (cells: number[]) => cells.map((i) => `M${(i % 3) * 7 - 10} ${Math.floor(i / 3) * 7 - 10}h6v6h-6z`).join("");
+  return { critical: { edge: draw([0, 1, 2, 3, 5, 6, 7, 8]), core: draw([4]) }, serious: { edge: draw([1, 3, 4, 5, 7]), core: "" }, warning: { edge: draw([0, 1, 2, 3, 5, 6, 7, 8]), core: "" } };
+})();
+export function Mark({ grade, size = 13 }: { grade: Grade; size?: number }) {
+  const { color, name } = GRADE[grade], { edge, core } = SHAPES[grade];
+  return <svg className="mark" width={size} height={size} viewBox="-10 -10 20 20" role="img" aria-label={name}><path d={edge} fill={color} />{core && <path d={core} fill="#fff" />}</svg>;
 }
 
 /** How many alerts of each grade, or nothing at all. */
@@ -28,16 +27,16 @@ export function Tallies({ alerts }: { alerts: Alert[] }) {
   return <span className="tallies">{GRADES.map((g) => { const n = alerts.filter((a) => a.grade === g).length; return n > 0 && <span key={g}><Mark grade={g} />{n}</span>; })}</span>;
 }
 
-/** Every disease, always in sight: how much, which way, and whether it needs a look. */
+/** Every disease, always in sight, as the tiles of a control panel: how much, which way, and whether it needs a look. */
 export function DiseaseList({ data, disease, alerts, onSelect }: { data: Snapshot; disease: Disease | null; alerts: Alert[]; onSelect: (disease: Disease) => void }) {
   return (
     <div className="diseases" role="group" aria-label="Doença">
-      {DISEASES.map((d) => {
+      {DISEASES.map((d, i) => {
         const { tally: [now, before], state, lastComplete } = data.diseases[d], end = weeksBetween(state.first, lastComplete) + 1;
         return (
           <button key={d} type="button" aria-pressed={d === disease} onClick={() => onSelect(d)}>
-            <span className="term">{DISEASE[d].name}</span><Tallies alerts={alerts.filter((a) => a.disease === d)} />
-            <Spark values={state.cases.slice(0, end).slice(-26)} whole width={86} height={15} /><span className="now"><b>{count(now)}</b><Move now={now} before={before} /></span>
+            <span className="term">{DISEASE[d].name}</span><Num>{count(now)}</Num>
+            <Move now={now} before={before} /><Tallies alerts={alerts.filter((a) => a.disease === d)} />{!i && <Spark values={state.cases.slice(0, end).slice(-26)} whole width={104} height={26} />}
           </button>
         );
       })}

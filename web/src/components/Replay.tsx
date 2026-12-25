@@ -2,15 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, addWeeks, count, epiWeek, longDate, percent, seasonOf, span } from "@/lib/format";
+import { C } from "@/lib/palette";
 import { band, DISEASE, RISK } from "@/lib/scales";
 import type { AllScores } from "@/lib/situation";
 import type { Disease, Snapshot } from "@/lib/types";
 import { StateMap } from "./StateMap";
-import { onScale, Ruler } from "./brand";
+import { Ruler } from "./brand";
+import { Num } from "./Glyph";
 import { Panel, Segmented, Slider, TipRows, useTip } from "./ui";
 
 type Film = { ids: number[]; weeks: string[]; chance: Uint8Array; truth: Uint8Array };
-const HAPPENED = "#ff835c", QUIET = "#434347", MAP = { top: 30, bottom: 34, quick: true };
+const HAPPENED = C.red, QUIET = "#3a3a3a", MAP = { top: 66, bottom: 50, quick: true };
 const films = new Map<Disease, Film>();
 
 async function load(disease: Disease): Promise<Film> {
@@ -55,7 +57,6 @@ function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; s
   const said = useCallback((id: number) => chance[at * size + place.get(id)!] / 250, [chance, at, size, place]);
   const was = useCallback((id: number) => truth[at * size + place.get(id)!] === 1, [truth, at, size, place]);
   const saidColor = useCallback((id: number) => band(RISK, said(id)).color, [said]);
-  const saidWeight = useCallback((id: number) => onScale(said(id)), [said]), wasWeight = useCallback((id: number) => (was(id) ? 0.9 : 0), [was]);
   const wasColor = useCallback((id: number) => (was(id) ? HAPPENED : QUIET), [was]);
   const hover = useCallback((e: React.PointerEvent, id: number | null) => {
     if (!id) return hide();
@@ -69,11 +70,11 @@ function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; s
   return (
     <div className="replay">
       <Panel title="O que a previsão dizia" className="stage" note={`Com os dados disponíveis em ${longDate(addDays(weeks[at], 6))}`}>
-        <div className="map-box"><StateMap label="Chance prevista naquela semana" level={level} color={saidColor} weight={saidWeight} onHover={hover} {...MAP} /></div>
+        <div className="map-box"><StateMap label="Chance prevista naquela semana" level={level} color={saidColor} onHover={hover} {...MAP} /></div>
         <footer><Ruler dots items={RISK} /></footer>
       </Panel>
       <Panel title="O que aconteceu" className="stage" note={`Entre ${span(addWeeks(weeks[at], gap), 4).replace(" – ", " e ")}`}>
-        <div className="map-box"><StateMap label={`Lugares: ${had.toLowerCase()}`} level={level} color={wasColor} weight={wasWeight} onHover={hover} {...MAP} /></div>
+        <div className="map-box"><StateMap label={`Lugares: ${had.toLowerCase()}`} level={level} color={wasColor} onHover={hover} {...MAP} /></div>
         <footer><Ruler dots items={[{ color: QUIET, text: none }, { color: HAPPENED, text: had }]} /></footer>
       </Panel>
       <Panel title="Linha do tempo" className="timeline" note={`${dengue ? "Municípios" : "Regiões"} com ${event}, semana a semana`}
@@ -84,15 +85,15 @@ function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; s
           </button>
           <div className="reel">
             <svg viewBox={`0 0 ${weeks.length} 40`} preserveAspectRatio="none" aria-hidden>
-              {perWeek.map((n, i) => <rect key={i} x={i} width={0.8} y={40 - (n / top) * 40} height={(n / top) * 40} className={i === at ? "now" : groupOf(weeks[i]) === season ? "near" : ""} />)}
+              {perWeek.map((n, i) => <rect key={i} x={i} width={0.7} y={40 - (n / top) * 40} height={(n / top) * 40} className={i === at ? "now" : groupOf(weeks[i]) === season ? "near" : ""} />)}
             </svg>
             <Slider label="Semana" text={longDate(weeks[at])} value={at} max={weeks.length - 1} onChange={(i) => { setPlaying(false); setAt(i); }} />
           </div>
           <dl className="tally">
             <div><dt>Semana de</dt><dd>{longDate(weeks[at])}</dd></div>
-            <div><dt>Avisados com 20% ou mais</dt><dd>{count(flagged.length)}</dd></div>
-            <div><dt>Desses, {event === "caso novo" ? "tiveram caso" : `tiveram ${event}`}</dt><dd>{count(hit)}</dd></div>
-            <div><dt>Sem esse aviso</dt><dd>{count(happened - hit)}</dd></div>
+            <div><dt>Avisados com 20% ou mais</dt><dd><Num>{count(flagged.length)}</Num></dd></div>
+            <div><dt>Desses, {event === "caso novo" ? "tiveram caso" : `tiveram ${event}`}</dt><dd><Num>{count(hit)}</Num></dd></div>
+            <div><dt>Sem esse aviso</dt><dd><Num>{count(happened - hit)}</Num></dd></div>
           </dl>
         </div>
         <p className="aside">{dengue ? "Cada temporada foi prevista por um modelo treinado só com as anteriores." : "Cada semana foi prevista por um modelo treinado só com o que se sabia até ali."} Precisão média de {decimalScore(precision)}, contra {decimalScore(simple)} da melhor regra simples.</p>

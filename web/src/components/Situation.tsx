@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addWeeks, count, decimal, epiWeek, per100k, percent, span } from "@/lib/format";
+import { C } from "@/lib/palette";
 import { band, DISEASE, GRADE, rateBands, RISK, ruleText } from "@/lib/scales";
 import { alertsOf, placesOf, ruleOf, skillOf, type AllScores, type Grade, type Place } from "@/lib/situation";
 import type { Disease, Level, Snapshot } from "@/lib/types";
 import { Mark } from "./Alerts";
-import { Confidence, Move, onScale, Ruler, ScoreLine } from "./brand";
+import { Confidence, Fact, Gauge, Move, onScale, Ruler, ScoreLine } from "./brand";
+import { Num } from "./Glyph";
 import { YearClock } from "./charts";
 import type { Focus } from "./Dashboard";
 import { Detail, titleOf } from "./Detail";
@@ -34,12 +36,14 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
   const year = epiWeek(outlook.lastComplete).year;
   const rateOf = useCallback((p: Place) => per100k(rare ? (p.years?.[year] ?? 0) : p.tally[0], p.people), [rare, year]);
   const bands = useMemo(() => rateBands(places.map(rateOf)), [places, rateOf]);
-  const color = useCallback((id: number) => { const p = owner.get(id)!; return metric === "chance" ? band(RISK, p.chance ?? 0).color : band(bands, rateOf(p)).color; }, [owner, metric, bands, rateOf]);
-  const weight = useCallback((id: number) => { const p = owner.get(id)!; return metric === "chance" ? onScale(p.chance ?? 0) : bands.indexOf(band(bands, rateOf(p))) / (bands.length - 1); }, [owner, metric, bands, rateOf]);
+  const grades = useMemo(() => new Map<number, Grade>(alerts.filter((a) => a.place && a.level === level).map((a) => [a.place!.id, a.grade])), [alerts, level]);
+  // Red is for a place that is past the limit, or more likely than not to get there.
+  const color = useCallback((id: number) => { const p = owner.get(id)!; return metric === "rate" ? band(bands, rateOf(p)).color : (grades.get(p.id) ?? "warning") !== "warning" ? C.red : band(RISK, p.chance ?? 0).color; }, [owner, metric, bands, rateOf, grades]);
   const raised = useMemo(() => new Map(alerts.filter((a) => a.place).map((a) => [a.place!.ids[0], a])), [alerts]);
   const marks = useMemo(() => [...raised].map(([id, a]) => ({ id, grade: a.grade, name: a.place!.name, note: a.grade === "warning" ? undefined : a.reason.split(": ").at(-1)!.replace(" em 4 semanas", "") })), [raised]);
   const pick = useCallback((id: number | null) => { const p = id === null ? null : owner.get(id); if (p === undefined) onFocus({ level: "region", place: id }); else onChoose(p && p.id); }, [owner, onChoose, onFocus]);
   const kin = useCallback((id: number) => owner.get(id)?.ids ?? [id], [owner]);
+  const group = useCallback((id: number) => owner.get(id)?.id ?? id, [owner]);
   // A click on the empty parts of the screen clears the choice, and so does Escape.
   useEffect(() => {
     if (!picked) return;
@@ -48,7 +52,6 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
     document.addEventListener("click", away); document.addEventListener("keydown", key);
     return () => { document.removeEventListener("click", away); document.removeEventListener("keydown", key); };
   }, [picked, onChoose]);
-  const grades = useMemo(() => new Map<number, Grade>(alerts.filter((a) => a.place && a.level === level).map((a) => [a.place!.id, a.grade])), [alerts, level]);
   const { forecast, lastComplete } = outlook, four = span(addWeeks(lastComplete, -3), 4), ahead = forecast ? span(forecast.first, 4) : "";
   const hover = useCallback((e: React.PointerEvent, id: number | null) => {
     // On the map of municipalities, an alert mark can stand for a whole region.
@@ -71,11 +74,11 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
   return (
     <div className="situation">
       <dl className="facts">
-        <div><dt>Maior chance de {about.event}</dt>{forecast ? <><dd className={(top.chance ?? 0) >= 0.05 ? "hot" : ""}>{percent(top.chance ?? 0)}</dd><p>{own ? titleOf(top, disease, level) : top.within}</p></> : <><dd>–</dd><p>Arquivo federal atrasado</p></>}</div>
-        <div><dt>Lugares em alerta</dt><dd>{placed.length}</dd><p className="grades">{placed.length ? GRADES.filter(counted).map((g) => <span key={g}><Mark grade={g} size={13} />{counted(g)}</span>) : "Nenhum"}</p></div>
-        <div><dt>Casos em 12 meses</dt><dd>{count(twelve)}</dd><p><Move now={twelve} before={twelveBefore} /> que nos 12 antes</p></div>
-        <div><dt>Mortes em 12 meses</dt><dd>{count(deaths)}</dd><p>Nos registros federais</p></div>
-        <div><dt>Confiança da previsão</dt><dd><Confidence name={skill.name} /></dd><p>{Math.round(skill.gain * 100)}% melhor que supor a média</p></div>
+        <Fact wide label={`Maior chance de ${about.event}`} red={(top.chance ?? 0) >= 0.5} value={forecast ? <><Num>{percent(top.chance ?? 0)}</Num><Gauge part={onScale(top.chance ?? 0)} steps={25} red={(top.chance ?? 0) >= 0.5} /></> : "–"}>{!forecast ? "Arquivo federal atrasado" : own ? titleOf(top, disease, level) : top.within}</Fact>
+        <Fact label="Em alerta" disc={String(placed.length)}>{placed.length ? <span className="grades">{GRADES.filter(counted).map((g) => <span key={g}><Mark grade={g} />{counted(g)}</span>)}</span> : "Nenhum lugar"}</Fact>
+        <Fact label="Casos em 12 meses" value={count(twelve)}><Move now={twelve} before={twelveBefore} /> que nos 12 antes</Fact>
+        <Fact label="Mortes em 12 meses" value={count(deaths)}>Nos registros federais</Fact>
+        <Fact label="Confiança da previsão" value={<Confidence name={skill.name} />}>{Math.round(skill.gain * 100)}% melhor que supor a média</Fact>
       </dl>
       <section className="stage map-panel" aria-label="Mapa">
         <header>
@@ -86,7 +89,7 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
           </div>
         </header>
         <div className="map-box">
-          <StateMap label={`Mapa do Rio Grande do Sul, ${about.name}`} level={level} color={color} weight={weight} selected={picked?.ids} kin={kin} alerts={marks} lit={lit} onSelect={pick} onHover={hover} top={48} bottom={placed.length ? 96 : 44} zoom />
+          <StateMap label={`Mapa do Rio Grande do Sul, ${about.name}`} level={level} color={color} selected={picked?.ids} kin={kin} group={rare ? group : undefined} alerts={marks} lit={lit} onSelect={pick} onHover={hover} top={62} bottom={placed.length ? 104 : 56} zoom />
         </div>
         {placed.length > 0 && (
           <div className="watch">
@@ -99,7 +102,7 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
             {placed.length > LISTED && <p>e mais {placed.length - LISTED} no mapa</p>}
           </div>
         )}
-        <footer><Ruler dots items={metric === "chance" ? RISK : bands} />{marks.length > 0 && <ul className="key">{GRADES.filter(counted).map((g) => <li key={g}><Mark grade={g} />{GRADE[g].name}</li>)}</ul>}</footer>
+        <footer><Ruler dots items={metric === "chance" ? RISK.map((r) => (r.color === C.red && grades.size && about.event !== "caso novo" ? { ...r, text: `Mais de 50% ou em ${about.event}` } : r)) : bands} />{marks.length > 0 && <ul className="key">{GRADES.filter(counted).map((g) => <li key={g}><Mark grade={g} />{GRADE[g].name}</li>)}</ul>}</footer>
         {tip}
       </section>
       <Panel title={rare ? "Macrorregiões" : level === "region" ? "Regiões de saúde" : "Municípios"} className="ranking" note={rare ? "Casos confirmados por ano" : `Casos de ${four.replace(" – ", " a ")}`}>
@@ -107,7 +110,7 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
           : <Ranking key={`${disease}${level}`} places={places} grades={grades} chance={own ? "Chance" : "Chance na região"} selected={picked?.id ?? null} onSelect={onChoose} />}
       </Panel>
       <Detail key={rare ? "state" : "place"} lead={picked ? undefined : alerts.some((a) => a.place?.id === chosen.id && a.level === level) ? "Alerta mais grave" : "Maior chance"} onClear={() => onChoose(null)} disease={disease} level={level} place={chosen} outlook={outlook} alert={alerts.find((a) => a.place && a.level === level && a.place.id === chosen.id)} onMonths={() => onFocus({ view: "historico", place: chosen.id })} />
-      <Panel title={about.season === 10 ? "Temporada contra temporada" : "Ano contra ano"} className="seasons" note="Por semana, no estado. Mais longe do centro, mais casos">
+      <Panel title={about.season === 10 ? "Temporada contra temporada" : "Ano contra ano"} className="seasons" note="Uma volta por ano. Cada raio é uma semana">
         <YearClock outlook={outlook} start={about.season} log={about.log} name={about.name} />
       </Panel>
       <Panel title="Quanto a previsão acerta" className="trust" note="Precisão no teste, de 0 a 1">

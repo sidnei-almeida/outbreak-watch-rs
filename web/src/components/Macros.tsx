@@ -3,7 +3,7 @@
 import { count, percent } from "@/lib/format";
 import type { Grade, Place } from "@/lib/situation";
 import { Mark } from "./Alerts";
-import { ChanceBar } from "./brand";
+import { Gauge, onScale } from "./brand";
 
 const ACROSS = 6;
 
@@ -23,12 +23,12 @@ export function Macros({ places, grades, year, selected, onSelect, plain }: { pl
                 const n = p.years?.[y] ?? 0;
                 return (
                   <span key={y} className={`macro-cases ${y === year ? "now" : ""} ${n ? "" : "zero"}`}>
-                    {n > 0 && <svg viewBox={`0 0 ${Math.min(n, ACROSS) * 9} 36`} style={{ aspectRatio: `${Math.min(n, ACROSS) * 9} / 36` }} aria-hidden>{Array.from({ length: Math.min(n, ACROSS * 4) }, (_, i) => <circle key={i} cx={4.5 + (i % ACROSS) * 9} cy={31.5 - Math.floor(i / ACROSS) * 9} r="3.300" style={{ animationDelay: `${i * 22}ms` }} />)}</svg>}
+                    {n > 0 && <svg viewBox={`0 0 ${Math.min(n, ACROSS) * 9} 36`} style={{ aspectRatio: `${Math.min(n, ACROSS) * 9} / 36` }} aria-hidden>{Array.from({ length: Math.min(n, ACROSS * 4) }, (_, i) => <rect key={i} x={1 + (i % ACROSS) * 9} y={28 - Math.floor(i / ACROSS) * 9} width="7" height="7" style={{ animationDelay: `${i * 22}ms` }} />)}</svg>}
                     <b>{count(n)}</b>
                   </span>
                 );
               })}
-              {chances && <span className="macro-chance"><b>{grades?.has(p.id) && <Mark grade={grades.get(p.id)!} size={13} />}{percent(p.chance ?? 0)}</b><ChanceBar chance={p.chance ?? 0} /></span>}
+              {chances && <span className="macro-chance"><b>{grades?.has(p.id) && <Mark grade={grades.get(p.id)!} />}{percent(p.chance ?? 0)}</b><Gauge part={onScale(p.chance ?? 0)} steps={10} red={(p.chance ?? 0) >= 0.5} /></span>}
             </>
           );
           const label = `${p.name}, ${p.chance === null ? "" : `chance de ${percent(p.chance)}, `}${years.map((y) => `${count(p.years?.[y] ?? 0)} em ${y}`).join(", ")}`;

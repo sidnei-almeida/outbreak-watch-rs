@@ -2,22 +2,22 @@ import { rate } from "./format";
 import { C } from "./palette";
 import type { Disease } from "./types";
 
-/** Bands of chance, from graphite to ember. The words are ours; the study's page says so. */
+/** Bands of chance: a pixel that is off, brighter and brighter, and red when it is more likely than not. The words are ours; the study's page says so. */
 export const RISK = [
-  { from: 0, color: "#434347", name: "Muito baixo", text: "até 1%" },
-  { from: 0.01, color: "#7d4433", name: "Baixo", text: "1 a 5%" },
-  { from: 0.05, color: "#ab4830", name: "Moderado", text: "5 a 20%" },
-  { from: 0.2, color: "#dc5233", name: "Alto", text: "20 a 50%" },
-  { from: 0.5, color: "#ff835c", name: "Muito alto", text: "mais de 50%" },
+  { from: 0, color: "#3a3a3a", name: "Muito baixo", text: "até 1%" },
+  { from: 0.01, color: "#6a6a6a", name: "Baixo", text: "1 a 5%" },
+  { from: 0.05, color: "#a6a6a6", name: "Moderado", text: "5 a 20%" },
+  { from: 0.2, color: C.white, name: "Alto", text: "20 a 50%" },
+  { from: 0.5, color: C.red, name: "Muito alto", text: "mais de 50%" },
 ] as const;
 
-/** Cases per 100,000 people, from graphite to bone: they were counted, and only a chance or a rise is ember. */
+/** Cases per 100,000 people, from a pixel that is off to white. */
 export const INCIDENCE = [
-  { from: 0, color: "#434347", text: "0" },
-  { from: 0.01, color: "#67666a", text: "até 10" },
-  { from: 10, color: "#8b8984", text: "10 a 30" },
-  { from: 30, color: "#bab7b0", text: "30 a 100" },
-  { from: 100, color: "#f0ede6", text: "mais de 100" },
+  { from: 0, color: "#3a3a3a", text: "0" },
+  { from: 0.01, color: "#5e5e5e", text: "até 10" },
+  { from: 10, color: "#8f8f8f", text: "10 a 30" },
+  { from: 30, color: "#c4c4c4", text: "30 a 100" },
+  { from: 100, color: C.white, text: "mais de 100" },
 ] as const;
 
 export function band<T extends { from: number }>(bands: readonly T[], value: number): T {
@@ -55,13 +55,13 @@ export function ruleText(disease: Disease, rule: { rate: number; cases: number }
 
 /** Alerts. The colours are only used for this, and always with a mark and words. */
 export const GRADE = {
-  critical: { color: "#f0442b", name: "Grave" },
-  serious: { color: "#f7936f", name: "Alerta" },
-  warning: { color: "#f3cdbb", name: "Atenção" },
+  critical: { color: C.red, name: "Grave" },
+  serious: { color: C.red, name: "Alerta" },
+  warning: { color: C.white, name: "Atenção" },
 } as const;
 
 /** Monthly counts, from none to the most, with ink that can be read on each step. */
-const HEAT = ["#19191a", "#262628", "#373739", "#4e4d4c", "#6c6a67", "#a5a39d", "#f0ede6"];
+const HEAT = ["#121212", "#222222", "#343434", "#4d4d4d", "#6f6f6f", "#adadad", "#ffffff"];
 /** One epidemic can be a hundred times the usual, so the steps follow how the months rank, and the last ones are only for the peaks. */
 export function heatBands(values: number[]): { from: number; color: string; text: string; ink?: string }[] {
   const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
@@ -73,14 +73,14 @@ export function heatBands(values: number[]): { from: number; color: string; text
   ].map((b) => ({ ...b, ink: HEAT.indexOf(b.color) >= 5 ? C.black : undefined }));
 }
 /** The movement from one month to the next. */
-export const MOVE = { fall: "#3f746d", ease: "#2a4642", flat: "#202022", grow: "#55301f", rise: "#b8432a" };
+export const MOVE = { fall: "#5c5c5c", ease: "#363636", flat: "#171717", grow: "#5e1216", rise: C.red };
 
 export const VIRUS = {
-  covid: { name: "Covid", color: C.ember },
-  influenza: { name: "Influenza", color: C.bone },
-  rsv: { name: "VSR", color: C.mineral },
-  "other virus": { name: "Outros vírus", color: C.muted },
-  unspecified: { name: "Não identificado", color: "#3b3b3e" },
+  covid: { name: "Covid", color: C.white },
+  influenza: { name: "Influenza", color: C.yellow },
+  rsv: { name: "VSR", color: C.muted },
+  "other virus": { name: "Outros vírus", color: "#585858" },
+  unspecified: { name: "Não identificado", color: "#383838" },
 } as const;
 
 export const REASONS = {
