@@ -14,6 +14,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from http.client import HTTPException
 from pathlib import Path
 
 RAW = Path("data/raw")
@@ -28,29 +29,39 @@ STATE = 43
 FIRST_YEAR = 2010
 # Diseases that are counted but not forecast need fewer years.
 COUNTED_SINCE = 2019
+# Until this month, nobody expects the Ministry to have created the new year's files. Later than that, the run says so.
+NEW_YEAR_GRACE = 3
 # The state's bounding box, with a margin for the climate grid.
 BOX = {"latitude-min": -34, "latitude-max": -26.5, "longitude-min": -58, "longitude-max": -49}
 CLIMATE = ("T2M", "T2M_MIN", "RH2M", "PRECTOTCORR")
 # Health portals turn away clients that do not look like a browser.
 HEADERS = {"User-Agent": "Mozilla/5.0"}
+# Seconds before asking again, longer each time.
+WAIT = 5
+# An answer that still changes is good for this long.
+FRESH_HOURS = 12
 
 
-def fetch(url: str, headers: dict | None = None, method: str = "GET", tries: int = 4):
+def patiently(action, tries: int = 4):
+    """Public servers drop connections, at the start or in the middle of a file, so everything is asked for again."""
     for attempt in range(1, tries + 1):
         try:
-            request = urllib.request.Request(url, headers=HEADERS | (headers or {}), method=method)
-            return urllib.request.urlopen(request, timeout=180)
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            return action()
+        except (OSError, HTTPException) as error:
             # A wrong address does not get better with time.
             refused = isinstance(error, urllib.error.HTTPError) and error.code in (400, 403, 404, 422)
             if refused or attempt == tries:
                 raise
-            time.sleep(5 * attempt)
+            time.sleep(WAIT * attempt)
+
+
+def fetch(url: str, headers: dict | None = None, method: str = "GET", tries: int = 4):
+    request = urllib.request.Request(url, headers=HEADERS | (headers or {}), method=method)
+    return patiently(lambda: urllib.request.urlopen(request, timeout=180), tries)
 
 
 def download(url: str, path: Path) -> str:
     """Skips a file whose size and date match the server's. Never leaves half a file behind."""
-    path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         with fetch(url, method="HEAD") as head:
             size, changed = head.headers.get("Content-Length"), head.headers.get("Last-Modified")
@@ -58,13 +69,22 @@ def download(url: str, path: Path) -> str:
         local = datetime.fromtimestamp(path.stat().st_mtime, UTC)
         if same_size and changed and parsedate_to_datetime(changed) <= local:
             return f"kept        {path.name}"
+    return replace(url, path)
+
+
+def replace(url: str, path: Path) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")
-    with fetch(url) as response, part.open("wb") as file:
-        expected = response.headers.get("Content-Length")
-        while block := response.read(1 << 20):
-            file.write(block)
-    if expected and part.stat().st_size != int(expected):
-        raise OSError(f"{path.name}: got {part.stat().st_size} of {expected} bytes")
+
+    def transfer() -> None:
+        with fetch(url, tries=1) as response, part.open("wb") as file:
+            expected = response.headers.get("Content-Length")
+            while block := response.read(1 << 20):
+                file.write(block)
+        if expected and part.stat().st_size != int(expected):
+            raise OSError(f"{path.name}: got {part.stat().st_size} of {expected} bytes")
+
+    patiently(transfer)
     part.replace(path)
     return f"downloaded  {path.name}"
 
@@ -76,42 +96,11 @@ def once(url: str, path: Path) -> str:
     return download(url, path)
 
 
-def dengue() -> list[tuple]:
-    return [
-        (download, f"{BUCKET}/SINAN/Dengue/csv/DENGBR{year % 100:02d}.csv.zip", RAW / f"dengue/{year}.csv.zip")
-        for year in range(FIRST_YEAR, TODAY.year + 1)
-    ]
-
-
-def chikungunya() -> list[tuple]:
-    return [
-        (download, f"{BUCKET}/SINAN/Chikungunya/csv/CHIKBR{year % 100:02d}.csv.zip", RAW / f"chikungunya/{year}.csv.zip")
-        for year in range(COUNTED_SINCE, TODAY.year + 1)
-    ]
-
-
-def zika() -> list[tuple]:
-    return [
-        (download, f"{BUCKET}/SINAN/Zikavirus/csv/ZIKABR{year % 100:02d}.csv.zip", RAW / f"zika/{year}.csv.zip")
-        for year in range(COUNTED_SINCE, TODAY.year + 1)
-    ]
-
-
-def alerts() -> list[tuple]:
-    """InfoDengue's weekly count for each municipality. It hears of cases weeks before the federal file does.
-
-    Settled years are asked for once. The last two change as late records arrive."""
-    split = TODAY.year - 2
-    codes = [item["id"] for item in json.loads((RAW / "places/municipalities.json").read_text())]
-    jobs = []
-    for code in codes:
-        for name, first, last in (("settled", FIRST_YEAR, split), ("recent", split + 1, TODAY.year)):
-            url = f"{ALERTS}?geocode={code}&disease=dengue&format=csv&ew_start=1&ew_end=53&ey_start={first}&ey_end={last}"
-            path = RAW / f"alerts/{name}-{last}/{code}.csv"
-            if name == "recent" and path.exists() and time.time() - path.stat().st_mtime > 12 * 3600:
-                path.unlink()
-            jobs.append((once, url, path))
-    return jobs
+def again(url: str, path: Path) -> str:
+    """For answers that still change. The old copy stays until the new one is whole."""
+    if path.exists() and time.time() - path.stat().st_mtime < FRESH_HOURS * 3600:
+        return f"kept        {path.name}"
+    return replace(url, path)
 
 
 def exists(url: str) -> bool:
@@ -122,6 +111,45 @@ def exists(url: str) -> bool:
         if error.code in (403, 404):
             return False
         raise
+
+
+def yearly(folder: str, first: int, address) -> list[tuple]:
+    """One file per year. A new year's file only appears some weeks into the year, and one late disease must not stop the others."""
+    years = list(range(first, TODAY.year + 1))
+    if not exists(address(TODAY.year)):
+        years.pop()
+        if TODAY.month > NEW_YEAR_GRACE:
+            print(f"::warning::{folder}: there is still no file for {TODAY.year}")
+    return [(download, address(year), RAW / f"{folder}/{year}.csv.zip") for year in years]
+
+
+def dengue() -> list[tuple]:
+    return yearly("dengue", FIRST_YEAR, lambda year: f"{BUCKET}/SINAN/Dengue/csv/DENGBR{year % 100:02d}.csv.zip")
+
+
+def chikungunya() -> list[tuple]:
+    return yearly("chikungunya", COUNTED_SINCE, lambda year: f"{BUCKET}/SINAN/Chikungunya/csv/CHIKBR{year % 100:02d}.csv.zip")
+
+
+def zika() -> list[tuple]:
+    return yearly("zika", COUNTED_SINCE, lambda year: f"{BUCKET}/SINAN/Zikavirus/csv/ZIKABR{year % 100:02d}.csv.zip")
+
+
+def alert_folders() -> tuple[Path, Path]:
+    """Settled years are asked for once. The last two change as late records arrive."""
+    return RAW / f"alerts/settled-{TODAY.year - 2}", RAW / f"alerts/recent-{TODAY.year}"
+
+
+def alerts() -> list[tuple]:
+    """InfoDengue's weekly count for each municipality. It hears of cases weeks before the federal file does."""
+    (settled, recent), split = alert_folders(), TODAY.year - 2
+    codes = [item["id"] for item in json.loads((RAW / "places/municipalities.json").read_text())]
+    jobs = []
+    for code in codes:
+        for folder, first, last in ((settled, FIRST_YEAR, split), (recent, split + 1, TODAY.year)):
+            url = f"{ALERTS}?geocode={code}&disease=dengue&format=csv&ew_start=1&ew_end=53&ey_start={first}&ey_end={last}"
+            jobs.append((again if folder == recent else once, url, folder / f"{code}.csv"))
+    return jobs
 
 
 def respiratory_files() -> dict[str, str]:
@@ -159,10 +187,7 @@ def respiratory() -> list[tuple]:
 
 
 def mpox() -> list[tuple]:
-    return [
-        (download, f"{BUCKET}/mpox/csv/MPX_{year}_OPENDATASUS.csv.zip", RAW / f"mpox/{year}.csv.zip")
-        for year in range(2022, TODAY.year + 1)
-    ]
+    return yearly("mpox", 2022, lambda year: f"{BUCKET}/mpox/csv/MPX_{year}_OPENDATASUS.csv.zip")
 
 
 def climate() -> list[tuple]:
@@ -173,11 +198,7 @@ def climate() -> list[tuple]:
         end = min(date(year, 12, 31), TODAY)
         for variable in CLIMATE:
             url = f"{POWER}?parameters={variable}&community=AG&{box}&start={year}0101&end={end:%Y%m%d}&format=CSV"
-            path = RAW / f"climate/{year}-{variable}.csv"
-            settled = (TODAY - end).days > 90
-            if not settled:
-                path.unlink(missing_ok=True)
-            jobs.append((once, url, path))
+            jobs.append((once if (TODAY - end).days > 90 else again, url, RAW / f"climate/{year}-{variable}.csv"))
     return jobs
 
 
@@ -225,12 +246,15 @@ def run(job: tuple) -> str:
 def main(names: list[str]) -> None:
     if unknown := set(names) - set(GROUPS):
         raise SystemExit(f"unknown source: {', '.join(unknown)}")
-    jobs = [job for name in names or GROUPS for job in GROUPS[name]()]
-    # NASA asks for few requests at a time, so four is the limit for everything.
-    with ThreadPoolExecutor(4) as pool:
-        results = list(pool.map(run, jobs))
-    if not names or "places" in names:
-        # It needs the list of towns, so it comes after the others.
+    # The list of towns comes first, because the other groups are asked for town by town.
+    names = sorted(names or GROUPS, key=lambda name: name != "places")
+    results = []
+    for group in (names[:1], names[1:]) if names[0] == "places" else (names,):
+        jobs = [job for name in group for job in GROUPS[name]()]
+        # NASA asks for few requests at a time, so four is the limit for everything.
+        with ThreadPoolExecutor(4) as pool:
+            results += pool.map(run, jobs)
+    if "places" in names:
         results.append(elevations("https://api.open-meteo.com/v1/elevation", RAW / "places/elevations.json"))
     kept = sum(result.startswith("kept") for result in results)
     print(json.dumps({"files": len(results), "kept": kept, "downloaded": len(results) - kept}))

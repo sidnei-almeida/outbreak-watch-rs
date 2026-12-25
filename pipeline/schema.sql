@@ -98,3 +98,15 @@ create or replace view disease_weekly as
     select municipality, week, 'dengue' as disease, notified as cases, deaths from dengue_weekly
     union all select municipality, week, disease, cases, deaths from counted_weekly
     union all select municipality, week, virus, cases, deaths from respiratory_weekly where virus in ('covid', 'influenza', 'rsv');
+
+-- The last day that each federal file covers. They are not all published together.
+create table if not exists sources (
+    disease text primary key,
+    newest  date not null
+);
+
+-- The start of the last week that is nearly complete: two weeks before InfoDengue's newest, and for the federal files
+-- the last week that had ended three weeks before the file did.
+create or replace view complete_weeks as
+    select 'dengue' as disease, max(last_week) - 14 as week from forecasts
+    union all select disease, newest - 27 - extract(dow from newest - 27)::integer from sources;

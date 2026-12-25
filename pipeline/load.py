@@ -11,7 +11,7 @@ from pathlib import Path
 import polars as pl
 import psycopg
 
-from pipeline.clean import CLEAN, week_of
+from pipeline.clean import CLEAN, newest, week_of
 from pipeline.panel import MAX_DELAY, WEEK, notifications, records
 from pipeline.sources import TODAY
 
@@ -20,7 +20,7 @@ KEYS = {
     "municipalities": ["id"], "dengue_weekly": ["municipality", "week"],
     "dengue_first_looks": ["seen_on", "municipality", "week"], "forecasts": ["level", "id", "last_week"],
     "respiratory_weekly": ["municipality", "week", "virus"], "mpox_yearly": ["macroregion", "year"], "mpox_weekly": ["week"],
-    "counted_weekly": ["municipality", "week", "disease"],
+    "counted_weekly": ["municipality", "week", "disease"], "sources": ["disease"],
 }
 # These are kept as they were first written.
 DIARIES = {"dengue_first_looks", "forecasts"}
@@ -45,8 +45,8 @@ def tables() -> dict[str, pl.DataFrame]:
         alerts.rename({"cases": "notified"}).join(probable, on=["municipality", "week"], how="full", coalesce=True)
         .with_columns(pl.col("notified", "probable", "deaths").fill_null(0)).filter(pl.col("municipality").is_in(known))
     )
-    newest = alerts["week"].max()
-    looks = alerts.filter(pl.col("week") > newest - MAX_DELAY * WEEK).select(
+    last = alerts["week"].max()
+    looks = alerts.filter(pl.col("week") > last - MAX_DELAY * WEEK).select(
         seen_on=pl.lit(TODAY), municipality="municipality", week="week", notified="cases")
     breathing = (
         every("respiratory").filter(pl.col("municipality").is_in(known))
@@ -73,6 +73,11 @@ def tables() -> dict[str, pl.DataFrame]:
         "respiratory_weekly": breathing, "mpox_yearly": mpox,
         "mpox_weekly": confirmed.group_by(week_of("onset").alias("week")).agg(cases=pl.len(), deaths=pl.col("died").fill_null(False).sum()),
         "counted_weekly": counted,
+        "sources": pl.DataFrame([
+            {"disease": disease, "newest": newest(folder)}
+            for folder, diseases in {"respiratory": ("covid", "influenza", "rsv"), "chikungunya": ("chikungunya",), "zika": ("zika",), "mpox": ("mpox",)}.items()
+            for disease in diseases
+        ]),
     }
 
 
@@ -101,16 +106,22 @@ def delete_missing(cursor: psycopg.Cursor, table: str) -> int:
     return cursor.rowcount
 
 
-def total(cursor: psycopg.Cursor) -> tuple[int, int]:
-    cursor.execute("select (select coalesce(sum(notified), 0) from dengue_weekly), (select coalesce(sum(cases), 0) from respiratory_weekly)")
-    return cursor.fetchone()
+def totals(cursor: psycopg.Cursor) -> dict[str, int]:
+    cursor.execute("""
+        select 'probable dengue', sum(probable) from dengue_weekly
+        union all select 'respiratory', sum(cases) from respiratory_weekly
+        union all select 'mpox', sum(cases) from mpox_weekly
+        union all select disease, sum(cases) from disease_weekly group by disease""")
+    return {name: cases or 0 for name, cases in cursor}
 
 
 def write(connection: psycopg.Connection, data: dict[str, pl.DataFrame]) -> dict[str, int]:
     """One transaction: readers see the old data or the new data, never a mix."""
+    # On its own, because changing a table locks its readers out until the transaction ends.
+    with connection.transaction():
+        connection.execute(SCHEMA.read_text())
     with connection.transaction(), connection.cursor() as cursor:
-        cursor.execute(SCHEMA.read_text())
-        before = total(cursor)
+        before = totals(cursor)
         changed = {}
         for table, frame in data.items():
             stage(cursor, table, frame)
@@ -118,9 +129,9 @@ def write(connection: psycopg.Connection, data: dict[str, pl.DataFrame]) -> dict
         for table in reversed(data):
             if table not in DIARIES and table != "municipalities":
                 delete_missing(cursor, table)
-        after = total(cursor)
-        for name, old, new in zip(("dengue", "respiratory"), before, after, strict=True):
-            if new < old * MIN_KEPT:
+        after = totals(cursor)
+        for name, old in before.items():
+            if (new := after.get(name, 0)) < old * MIN_KEPT:
                 raise ValueError(f"{name} would fall from {old} to {new} cases, so nothing was changed")
         cursor.execute("insert into loads (last_week, changed) values (%s, %s)", (data["forecasts"]["last_week"][0], sum(changed.values())))
     return changed

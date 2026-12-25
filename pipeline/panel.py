@@ -17,7 +17,7 @@ import polars as pl
 
 from pipeline.clean import CLEAN, week_of
 from pipeline.places import distances
-from pipeline.sources import FIRST_YEAR, RAW
+from pipeline.sources import FIRST_YEAR, alert_folders
 
 FIRST_WEEK = date(FIRST_YEAR, 1, 3)
 WEEK = timedelta(days=7)
@@ -31,6 +31,9 @@ MAX_DELAY = 12
 # In 2010 the records were typed in all at once, months later.
 FIRST_SEASON_ON_TIME = 2015
 SEED = 7
+# A week only counts as published when InfoDengue has it for this share of the towns.
+MIN_COVERED = 0.95
+MAX_CLIMATE_DELAY = 6
 
 
 @dataclass
@@ -61,12 +64,20 @@ def grid(data: pl.DataFrame, places: pl.DataFrame, weeks: int, value: str) -> np
 
 
 def notifications() -> pl.DataFrame:
+    """Other folders may hold what earlier years looked like before they were complete, so only the current two are read."""
     parts = []
-    for path in sorted((RAW / "alerts").glob("*/*.csv")):
+    for path in [path for folder in alert_folders() for path in sorted(folder.glob("*.csv"))]:
         part = pl.read_csv(path, columns=["data_iniSE", "casos"], schema_overrides={"casos": pl.Float64})
         parts.append(part.select(municipality=pl.lit(int(path.stem) // 10, pl.Int32),
                                  week=pl.col("data_iniSE").cast(pl.String).str.to_date(), cases="casos"))
-    return pl.concat(parts).unique(["municipality", "week"])
+    return pl.concat(parts).unique(["municipality", "week"], keep="last", maintain_order=True)
+
+
+def last_published(alerts: pl.DataFrame, places: pl.DataFrame) -> date:
+    """The newest week that is there for nearly every town. A forecast is never remade, so it must not start from half a week."""
+    here = alerts.filter(pl.col("municipality").is_in(places["id"].cast(pl.Int32).implode()))
+    weeks = here.group_by("week").agg(towns=pl.len(), cases=pl.col("cases").sum())
+    return weeks.filter((pl.col("towns") >= MIN_COVERED * places.height) & (pl.col("cases") > 0))["week"].max()
 
 
 def records(folder: Path = CLEAN / "dengue") -> pl.DataFrame:
@@ -76,7 +87,7 @@ def records(folder: Path = CLEAN / "dengue") -> pl.DataFrame:
 def load() -> Series:
     places = pl.read_parquet(CLEAN / "municipalities.parquet")
     alerts, cases = notifications(), records()
-    last_signal = week_index(alerts.filter(pl.col("cases") > 0)["week"].max())
+    last_signal = week_index(last_published(alerts, places))
     # The federal file is published weeks after it is made. The last date typed in tells when that was.
     made = cases["entered"].max()
     weeks = [FIRST_WEEK + i * WEEK for i in range(last_signal + AHEAD + 1)]
@@ -87,16 +98,19 @@ def load() -> Series:
     touch = np.zeros((places.height, places.height))
     for a, b in pl.read_parquet(CLEAN / "neighbours.parquet").iter_rows():
         touch[order[a], order[b]] = 1
-    climate, early = climate_table(places.height, len(weeks))
+    climate, early = climate_table(places.height, len(weeks), last_signal)
     return Series(
         weeks, places, grid(alerts, places, len(weeks), "cases"), grid(probable, places, len(weeks), "cases"),
         np.stack([by_year[week.year] for week in weeks], axis=1).astype(float), touch, climate, early, last_signal, week_index(made) - MAX_DELAY,
     )
 
 
-def climate_table(places: int, weeks: int) -> tuple[dict[str, np.ndarray], int]:
+def climate_table(places: int, weeks: int, last: int) -> tuple[dict[str, np.ndarray], int]:
     data = pl.read_parquet(CLEAN / "climate.parquet")
-    first = min(week_index(data["week"].min()), 0)
+    first, newest = min(week_index(data["week"].min()), 0), week_index(data["week"].max())
+    # A few missing weeks are filled in below. More than that means that a file did not come.
+    if newest < last - MAX_CLIMATE_DELAY:
+        raise ValueError(f"the climate stops {last - newest} weeks before the cases")
     out = {}
     for name in ("temperature", "minimum", "humidity", "rain"):
         table = data.pivot("week", index="municipality", values=name, sort_columns=True).sort("municipality")

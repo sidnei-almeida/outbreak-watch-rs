@@ -11,12 +11,13 @@ import shutil
 import sys
 import tempfile
 import zipfile
+from datetime import date
 from functools import partial
 from pathlib import Path
 
 import polars as pl
 
-from pipeline.sources import RAW, STATE
+from pipeline.sources import RAW, STATE, TODAY
 
 CLEAN = Path("data/clean")
 STATE_CODE = str(STATE)
@@ -76,6 +77,26 @@ def scan(path: Path) -> pl.LazyFrame:
     return data.rename(str.upper)
 
 
+def save(cases: pl.LazyFrame, target: Path) -> None:
+    """All or nothing: half a file would look finished to the next run."""
+    part = target.with_name(target.name + ".part")
+    cases.collect(engine="streaming").write_parquet(part)
+    part.replace(target)
+
+
+def note_newest(data: pl.LazyFrame, target: Path) -> None:
+    """The last day that a file covers, from the whole country, because the state alone can go weeks without a case.
+
+    The two newest notifications are passed over, in case their dates are mistyped."""
+    days = data.select(day=as_date("DT_NOTIFIC")).filter(pl.col("day") <= TODAY).select(pl.col("day").top_k(3).min())
+    if day := days.collect(engine="streaming").item():
+        target.with_suffix(".newest").write_text(str(day))
+
+
+def newest(name: str) -> date:
+    return max(date.fromisoformat(path.read_text()) for path in (CLEAN / name).glob("*.newest"))
+
+
 def dengue_year(source: Path, target: Path) -> None:
     with tempfile.TemporaryDirectory(dir=CLEAN) as folder:
         data = scan(unzip(source, folder))
@@ -89,13 +110,15 @@ def dengue_year(source: Path, target: Path) -> None:
             serotype=code("SOROTIPO").cast(pl.Int8, strict=False),
             died=code("EVOLUCAO") == "2",
         )
-        valid_dates(cases).collect(engine="streaming").write_parquet(target)
+        save(valid_dates(cases), target)
 
 
 def counted_year(discarded: str, source: Path, target: Path) -> None:
     """Chikungunya and zika. Like the Ministry, a probable case is any that was not discarded."""
     with tempfile.TemporaryDirectory(dir=CLEAN) as folder:
-        probable(scan(unzip(source, folder)), discarded).collect(engine="streaming").write_parquet(target)
+        data = scan(unzip(source, folder))
+        note_newest(data, target)
+        save(probable(data, discarded), target)
 
 
 def probable(data: pl.LazyFrame, discarded: str) -> pl.LazyFrame:
@@ -117,7 +140,8 @@ def respiratory_year(source: Path, target: Path) -> None:
         age=pl.when(code("TP_IDADE") == "3").then(pl.col("NU_IDADE_N").cast(pl.Int16, strict=False)).otherwise(0),
         intensive_care=code("UTI") == "1", died=code("EVOLUCAO") == "2",
     )
-    valid_dates(cases).collect().write_parquet(target)
+    note_newest(data, target)
+    save(valid_dates(cases), target)
 
 
 def mpox_year(source: Path, target: Path) -> None:
@@ -125,10 +149,11 @@ def mpox_year(source: Path, target: Path) -> None:
         data = scan(unzip(source, folder))
         cases = data.filter(code("ID_MN_RESI").str.starts_with(STATE_CODE)).select(
             municipality=code("ID_MN_RESI").str.slice(0, 6).cast(pl.Int32),
-            onset=pl.coalesce(as_date("DT_SIN_PRI"), as_date("DT_NOTIFIC")), notified=as_date("DT_NOTIFIC"),
+            onset=as_date("DT_SIN_PRI"), notified=as_date("DT_NOTIFIC"), entered=pl.lit(None, pl.Date),
             result=pl.col("CLASSI_FIN").str.strip_chars(), died=code("EVOLUCAO") == "1",
         )
-        cases.collect().write_parquet(target)
+        note_newest(data, target)
+        save(valid_dates(cases), target)
 
 
 STEPS = {"dengue": (dengue_year, "csv.zip"), "chikungunya": (partial(counted_year, "5"), "csv.zip"), "zika": (partial(counted_year, "2"), "csv.zip"),

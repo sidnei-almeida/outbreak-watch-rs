@@ -31,7 +31,7 @@ jobs:
           key: settled-${{ github.run_id }}
           restore-keys: settled-
       - name: Download
-        run: uv run --no-sync python -m pipeline.sources places && uv run --no-sync python -m pipeline.sources
+        run: uv run --no-sync python -m pipeline.sources
       - name: Clean
         run: uv run --no-sync python -m pipeline.clean && uv run --no-sync python -m pipeline.places
       - name: Forecast

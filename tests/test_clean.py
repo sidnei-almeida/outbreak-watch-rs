@@ -1,8 +1,11 @@
+import zipfile
 from datetime import date
 
 import polars as pl
+import pytest
 
-from pipeline.clean import probable
+from pipeline import clean
+from pipeline.clean import mpox_year, newest, note_newest, probable, save
 
 
 def records(rows: list[tuple]) -> pl.LazyFrame:
@@ -22,3 +25,31 @@ def test_probable_cases_of_the_state():
     assert found.select("municipality", "onset", "died").rows() == [
         (430510, date(2026, 11, 9), True), (430510, date(2026, 11, 14), None), (431490, date(2026, 11, 15), False),
     ]
+
+
+def test_mpox_with_an_impossible_first_symptom_counts_when_it_was_notified(tmp_path, monkeypatch):
+    monkeypatch.setattr(clean, "CLEAN", tmp_path)
+    columns = ["ID_MN_RESI", "CLASSI_FIN", "EVOLUCAO", "DT_SIN_PRI", "DT_NOTIFIC"]
+    rows = pl.DataFrame([("430510", "1", "2", "2024-01-25", "2025-02-03"), ("430510", "1", "2", "2025-02-01", "2025-02-03")], schema=columns, orient="row")
+    with zipfile.ZipFile(tmp_path / "2025.csv.zip", "w") as archive:
+        archive.writestr("mpox.csv", rows.write_csv(separator=";"))
+    mpox_year(tmp_path / "2025.csv.zip", tmp_path / "2025.parquet")
+    assert sorted(pl.read_parquet(tmp_path / "2025.parquet")["onset"]) == [date(2025, 2, 1), date(2025, 2, 3)]
+
+
+def test_the_newest_day_ignores_mistyped_dates(tmp_path, monkeypatch):
+    monkeypatch.setattr(clean, "CLEAN", tmp_path)
+    monkeypatch.setattr(clean, "TODAY", date(2026, 12, 25))
+    (tmp_path / "zika").mkdir()
+    days = ["2026-12-05"] * 3 + ["2026-12-19", "2026-12-24", "2062-12-05", None]
+    note_newest(pl.LazyFrame({"DT_NOTIFIC": days}, schema={"DT_NOTIFIC": pl.String}), tmp_path / "zika/2026.parquet")
+    (tmp_path / "zika/2025.newest").write_text("2025-12-30")
+    assert newest("zika") == date(2026, 12, 5)
+
+
+def test_a_failed_step_keeps_the_file_that_was_there(tmp_path):
+    target = tmp_path / "2026.parquet"
+    save(pl.LazyFrame({"n": [1]}), target)
+    with pytest.raises(pl.exceptions.PolarsError):
+        save(pl.LazyFrame({"n": ["x"]}).select(pl.col("n").cast(pl.Int32)), target)
+    assert pl.read_parquet(target)["n"].to_list() == [1]
