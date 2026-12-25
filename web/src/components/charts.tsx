@@ -1,11 +1,12 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { scaleLinear, scaleLog, scaleSqrt } from "d3-scale";
 import { fit, shape, type Dot } from "@/lib/dots";
 import { addWeeks, count, epiWeek, longDate, monthName, seasonOf, weeksBetween } from "@/lib/format";
 import { C } from "@/lib/palette";
-import { REASONS, VIRUS } from "@/lib/scales";
+import { monthsOf } from "@/lib/months";
+import { band, heatBands, REASONS, VIRUS } from "@/lib/scales";
 import type { Outlook, Reasons, Virus } from "@/lib/types";
 import { digits, Num } from "./Glyph";
 import { TipRows, useSize, useTip } from "./ui";
@@ -25,7 +26,7 @@ export function Spark({ values, width = 78, height = 18, whole = false }: { valu
   );
 }
 
-const SIDE = 8;
+const SIDE = 16;
 /** What pushed the chance up or down, from the strongest to the weakest. The bars leave the middle on the side they pushed to. */
 export function ReasonDots({ reasons }: { reasons: Reasons }) {
   const rows = (Object.keys(REASONS) as (keyof Reasons)[]).map((key) => ({ key, value: reasons[key] })).sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
@@ -89,13 +90,13 @@ export function Columns({ first, series, under, weeks, complete, label, extra, n
   const all = useMemo(() => (under ? [under, ...series] : series), [under, series]), length = series[0].values.length, from = Math.max(0, length - weeks), open = complete ? weeksBetween(first, complete) : length;
   const m = { left: 40 * unit, right: 4 * unit, top: 10 * unit, bottom: 21 * unit }, room = width - m.left - m.right;
   // Weeks too narrow for a dot are put together.
-  const group = Math.max(1, Math.ceil((3.3 * unit * (length - from)) / Math.max(1, room))), columns = Math.ceil((length - from) / group), step = room / columns;
+  const group = Math.max(1, Math.ceil((2.6 * unit * (length - from)) / Math.max(1, room))), columns = Math.ceil((length - from) / group), step = room / columns;
   const plot = useMemo(() => {
     if (room <= 0 || height <= 0) return null;
     const starts = Array.from({ length: columns }, (_, c) => length - (columns - c) * group), sum = (s: Stack, start: number) => { let n = 0; for (let i = Math.max(from, start); i < start + group; i++) n += s.values[i] ?? 0; return n; };
     const up = starts.map((i) => series.map((s) => sum(s, i))), down = starts.map((i) => (under ? sum(under, i) : 0)), total = (v: number[]) => v.reduce((x, y) => x + y, 0);
     const highest = Math.max(...up.map(total), 1), lowest = Math.max(...down, 0), tall = height - m.top - m.bottom - (under ? 10 * unit : 0);
-    const size = fit(highest + lowest, step, tall, 3.3 * unit, 10 * unit), base = height - m.bottom - (under ? (lowest / (highest + lowest)) * tall + 10 * unit : 0);
+    const size = fit(highest + lowest, step, tall, 2.6 * unit, 5 * unit), base = height - m.bottom - (under ? (lowest / (highest + lowest)) * tall + 10 * unit : 0);
     return { ...size, base, highest, lowest, starts, goal: [...up.flat(), ...down] };
   }, [series, under, room, height, step, columns, group, from, length, unit, m.top, m.bottom]);
   const glide = useGlide(plot && plot.goal), paths = useMemo(() => {
@@ -164,13 +165,13 @@ function seasonsOf(outlook: Outlook, start: 1 | 10) {
   return { shown, now, largest, color, name };
 }
 
-const RAYS = 13;
+const RAYS = 22;
 /** The year as a clock, with January on top. Each week is a ray of lights: white for this season, over the grey of the largest one, and a notch where the last one was. */
 export const YearClock = memo(function YearClock({ outlook, start, log, name: disease }: { outlook: Outlook; start: 1 | 10; log: boolean; name: string }) {
   const [box, { width, height, unit }] = useSize<HTMLDivElement>();
   const { show, hide, tip } = useTip(), [week, setWeek] = useState<number | null>(null);
   const { shown, now, largest, color, name } = useMemo(() => seasonsOf(outlook, start), [outlook, start]);
-  const side = Math.min(height, width * 0.6), middle = side / 2, outer = middle - 21 * unit, inner = outer * 0.3, shift = start === 10 ? 39 : 0, step = (outer - inner) / RAYS;
+  const side = Math.min(height, width * 0.6), middle = side / 2, outer = middle - 17 * unit, inner = outer * 0.3, shift = start === 10 ? 39 : 0, step = (outer - inner) / RAYS;
   const peak = Math.max(...shown.flatMap(([, v]) => v), 4), floor = peak > 9000 ? 10 : 1;
   const scale = log ? scaleLog([floor, peak], [1, RAYS]).clamp(true) : scaleSqrt([0, peak], [0, RAYS]);
   /** How many lights a count is worth. A single case still has one. */
@@ -189,18 +190,18 @@ export const YearClock = memo(function YearClock({ outlook, start, log, name: di
               const i = (Math.round(((Math.atan2(dy, dx) + Math.PI / 2 + 2 * Math.PI) / (2 * Math.PI)) * 52) + 52 - shift) % 52, rows = shown.filter(([, v]) => v[i] !== undefined).map(([s, v]): [string, string, string] => [name(s), count(v[i]), color(s)]).reverse();
               setWeek(i); show(e, <TipRows title={`${i + 1}ª semana ${start === 10 ? "da temporada" : "do ano"}`} rows={rows} />);
             }}>
-            {[0, 3, 6, 9].map((n) => { const a = (n / 12) * 2 * Math.PI - Math.PI / 2, r = outer + 11 * unit; return <text key={n} x={middle + r * Math.cos(a)} y={middle + r * Math.sin(a)} dy="0.34em" textAnchor="middle">{monthName(n)}</text>; })}
+            {[0, 3, 6, 9].map((n) => { const a = (n / 12) * 2 * Math.PI - Math.PI / 2, r = outer + 9 * unit; return <text key={n} x={middle + r * Math.cos(a)} y={middle + r * Math.sin(a)} dy="0.34em" textAnchor="middle">{monthName(n)}</text>; })}
             <g transform={`translate(${middle} ${middle})`} strokeDasharray={dash}>
               {Array.from({ length: 52 }, (_, i) => {
                 const mine = i <= last ? lights(current[i]) : 0, most = lights(top[i] ?? 0), past = lights(before[i] ?? 0);
                 return (
-                  <g key={i} transform={`rotate(${(((i + shift) % 52) / 52) * 360})`} strokeWidth={2.7 * unit} className={week === i ? "ray over" : "ray"}>
+                  <g key={i} transform={`rotate(${(((i + shift) % 52) / 52) * 360})`} strokeWidth={2.1 * unit} className={week === i ? "ray over" : "ray"}>
                     <path d={ray(0, RAYS)} className="off" />{largest !== now && most > mine && <path d={ray(mine, most)} className="top" />}{mine > 0 && <path d={ray(0, mine)} className={i === last ? "now last" : "now"} />}{past > mine && <path d={ray(past - 1, past)} className="past" />}
                   </g>
                 );
               })}
             </g>
-            {(() => { const { wide, d } = digits(String(last + 1)), size = 2.5 * unit; return <path className="digits" d={d} transform={`translate(${middle - (wide * size) / 2} ${middle - 3.5 * size}) scale(${size})`} />; })()}
+            {(() => { const { wide, d } = digits(String(last + 1)), size = 2.1 * unit; return <path className="digits" d={d} transform={`translate(${middle - (wide * size) / 2} ${middle - 3.5 * size}) scale(${size})`} />; })()}
           </svg>
           <div className="clock-key">
             <h3>{start === 10 ? "Da temporada até aqui" : "Do ano até aqui"}</h3>
@@ -247,5 +248,24 @@ export function LeadDots({ lead }: { lead: { weeks: number; warned: number }[] }
         return <li key={l.weeks}><div><Num>{`${Math.round(l.warned * 100)}%`}</Num><span>{l.weeks === 1 ? "1 semana antes" : `${l.weeks} semanas antes`}</span></div><svg viewBox="0 0 160 32" role="img" aria-label={`${lit} de cada ${TEN}`}><path d={d(lit, TEN)} className="off" /><path d={d(0, lit)} className="on" /></svg></li>;
       })}
     </ul>
+  );
+}
+
+/** The last six years in months, one light each, so that the seasons line up. */
+export function MonthGrid({ first, cases, lastComplete }: { first: string; cases: number[]; lastComplete: string }) {
+  const { show, hide, tip } = useTip(), months = useMemo(() => monthsOf(first, cases, lastComplete), [first, cases, lastComplete]);
+  const last = Number(months.at(-1)!.key.slice(0, 4)), years = Array.from({ length: 6 }, (_, i) => last - i), found = new Map(months.map((m) => [m.key, m])), recent = months.filter((m) => Number(m.key.slice(0, 4)) > last - 6), bands = heatBands(recent.map((m) => m.cases));
+  return (
+    <div className="month-grid" onPointerLeave={hide}>
+      <span />{Array.from({ length: 12 }, (_, i) => <span key={i}>{monthName(i)[0]}</span>)}<span>Total</span>
+      {years.map((y) => (
+        <Fragment key={y}>
+          <span>{y}</span>
+          {Array.from({ length: 12 }, (_, i) => { const m = found.get(`${y}-${String(i + 1).padStart(2, "0")}`); return <i key={i} className={m && !m.whole ? "part" : ""} style={{ background: m ? band(bands, m.cases).color : undefined }} onPointerMove={(e) => { if (m) show(e, <TipRows title={`${monthName(i)} ${y}`} rows={[["Casos", count(m.cases)]]} />); }} />; })}
+          <b>{count(recent.filter((m) => m.key.startsWith(String(y))).reduce((sum, m) => sum + m.cases, 0))}</b>
+        </Fragment>
+      ))}
+      {tip}
+    </div>
   );
 }

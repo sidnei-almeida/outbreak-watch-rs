@@ -3,7 +3,8 @@
 import { count, percent } from "@/lib/format";
 import type { Grade, Place } from "@/lib/situation";
 import { Mark } from "./Alerts";
-import { Gauge, onScale } from "./brand";
+import { onScale } from "@/lib/scales";
+import { Gauge } from "./brand";
 
 const ACROSS = 6;
 
@@ -28,7 +29,7 @@ export function Macros({ places, grades, year, selected, onSelect, plain }: { pl
                   </span>
                 );
               })}
-              {chances && <span className="macro-chance"><b>{grades?.has(p.id) && <Mark grade={grades.get(p.id)!} />}{percent(p.chance ?? 0)}</b><Gauge part={onScale(p.chance ?? 0)} steps={10} red={(p.chance ?? 0) >= 0.5} /></span>}
+              {chances && <span className="macro-chance"><b>{grades?.has(p.id) && <Mark grade={grades.get(p.id)!} />}{percent(p.chance ?? 0)}</b><Gauge part={onScale(p.chance ?? 0)} steps={18} heat /></span>}
             </>
           );
           const label = `${p.name}, ${p.chance === null ? "" : `chance de ${percent(p.chance)}, `}${years.map((y) => `${count(p.years?.[y] ?? 0)} em ${y}`).join(", ")}`;

@@ -1,5 +1,5 @@
 import { count, percent } from "@/lib/format";
-import { band, RISK } from "@/lib/scales";
+import { band, onScale, RISK, TONES } from "@/lib/scales";
 import { Glyph, Num } from "./Glyph";
 
 /** The mark as pixels, seven by seven: a ring that keeps watch, and the first case in it. */
@@ -12,39 +12,36 @@ export function Logo({ size = 26, ink = "var(--white)", dot = "var(--red)" }: { 
 }
 
 /** A widget with one figure: what it is above, what it means below. A pill has a round panel in place of the figure. */
-export function Fact({ label, value, disc, red, wide, children }: { label: string; value?: React.ReactNode; disc?: string; red?: boolean; wide?: boolean; children?: React.ReactNode }) {
+export function Fact({ label, value, disc, wide, children }: { label: string; value?: React.ReactNode; disc?: string; wide?: boolean; children?: React.ReactNode }) {
   return (
-    <div className={`${disc === undefined ? "" : "pill"} ${wide ? "wide" : ""} ${red ? "red" : ""}`}>
-      <dt>{label}</dt><dd>{disc === undefined ? typeof value === "string" ? <Num>{value}</Num> : value : <Glyph text={disc} across={13} label={disc} />}</dd>{children && <div className="note">{children}</div>}
+    <div className={`${disc === undefined ? "" : "pill"} ${wide ? "wide" : ""}`}>
+      <dt>{label}</dt><dd>{disc === undefined ? typeof value === "string" ? <Num>{value}</Num> : value : <Glyph text={disc} across={21} label={disc} />}</dd>{children && <div className="note">{children}</div>}
     </div>
   );
 }
 
-/** Where a chance falls on the scale, from 0 to 1. Each band takes the same room, because the low ones are where most places are. */
-export function onScale(chance: number): number {
-  const i = RISK.findLastIndex((b) => chance >= b.from), from = RISK[i].from, to = RISK[i + 1]?.from ?? 1;
-  return (i + Math.min(1, (chance - from) / (to - from))) / RISK.length;
+/** The chance on a round panel of lights. The ring around it fills up along the scale, in its colours. */
+export function Dial({ chance, label }: { chance: number; label: string }) {
+  return <Glyph across={37} text={percent(chance)} part={Math.max(0.02, onScale(chance))} tones={TONES} label={`${label}: ${percent(chance)}, ${band(RISK, chance).name.toLowerCase()}`} />;
 }
 
-/** The chance on a round panel of lights. The ring around it fills up along the scale. */
-export function Dial({ chance, label, red }: { chance: number; label: string; red?: boolean }) {
-  return <Glyph across={25} text={percent(chance)} part={Math.max(0.02, onScale(chance))} red={red} label={`${label}: ${percent(chance)}, ${band(RISK, chance).name.toLowerCase()}`} />;
-}
-
-/** A level as a row of small bars, like the ones of a signal or a battery. */
-export function Gauge({ part, steps, red, className = "" }: { part: number; steps: number; red?: boolean; className?: string }) {
-  const lit = Math.max(1, Math.round(part * steps)), bars = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `M${(from + i) * 5} 0h3v10h-3z`).join("");
-  return <svg className={`gauge ${className}`} viewBox={`0 0 ${steps * 5 - 2} 10`} preserveAspectRatio="none" aria-hidden><path d={bars(lit, steps)} className="off" /><path d={bars(0, lit)} className={red ? "red" : "on"} /></svg>;
+/** A level as a row of small lights. A chance has the colours of the map. */
+export function Gauge({ part, steps, heat }: { part: number; steps: number; heat?: boolean }) {
+  return <i className={`gauge ${heat ? "heat" : ""}`} style={{ "--steps": steps, "--part": `${(Math.max(1, Math.round(part * steps)) / steps) * 100}%` } as React.CSSProperties} aria-hidden />;
 }
 
 /** A chance inside a row. */
-export function ChanceBar({ chance, red }: { chance: number; red?: boolean }) {
-  return <span className="chance-bar"><Gauge part={onScale(chance)} steps={10} red={red || chance >= 0.5} />{percent(chance)}</span>;
+export function ChanceBar({ chance }: { chance: number }) {
+  return <span className="chance-bar"><Gauge part={onScale(chance)} steps={20} heat />{percent(chance)}</span>;
 }
 
 /** The colours of a map or a table as one ruler, in place of a legend. */
 export function Ruler({ items, dots }: { items: readonly { color: string; text: string }[]; /** Pixels with their text beside them, as on the map. */ dots?: boolean }) {
   return <ul className={`ruler ${dots ? "dots" : ""}`}>{items.map((i) => <li key={i.text}><i style={{ background: i.color }} />{i.text}</li>)}</ul>;
+}
+/** The same for a chance, with every colour in between. */
+export function HeatRuler() {
+  return <ul className="ruler heated">{RISK.map((r, i) => <li key={r.text}><i style={{ backgroundPosition: `${i * 25}% 0` }} />{r.text}</li>)}</ul>;
 }
 
 /** Up or down, in pixels. */
@@ -73,5 +70,5 @@ export function Confidence({ name }: { name: string }) {
 /** Three methods, one above the other, so that the distance between them is what is read. */
 export function ScoreLine({ model, calendar, current }: { model: number; calendar: number; current: number }) {
   const two = (v: number) => v.toFixed(2).replace(".", ","), rows = [["Esta previsão", model, "mine"], ["Só os casos atuais", current, ""], ["Só a época do ano", calendar, ""]] as const;
-  return <ul className="score-line">{rows.map(([name, value, kind]) => <li key={name} className={kind}><span>{name}</span><Gauge part={value} steps={25} /><b>{two(value)}</b></li>)}</ul>;
+  return <ul className="score-line">{rows.map(([name, value, kind]) => <li key={name} className={kind}><span>{name}</span><Gauge part={value} steps={50} /><b>{two(value)}</b></li>)}</ul>;
 }

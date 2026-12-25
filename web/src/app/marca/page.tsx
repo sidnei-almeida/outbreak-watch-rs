@@ -4,6 +4,7 @@ import { Mark } from "@/components/Alerts";
 import { ChanceBar, Confidence, Dial, Logo, MARK, Move } from "@/components/brand";
 import { ReasonDots } from "@/components/charts";
 import { Glyph, Num } from "@/components/Glyph";
+import { Icon } from "@/components/Icon";
 import { Spread } from "@/components/Spread";
 import { C } from "@/lib/palette";
 import { GRADE, INCIDENCE, RISK } from "@/lib/scales";
@@ -29,7 +30,7 @@ export default function Brand() {
     <main className="kit">
       <header className="kit-hero">
         <Spread />
-        <Link href="/" className="go"><svg width="7" height="11" viewBox="0 0 7 11" fill="none" stroke="currentColor" strokeWidth="1.600" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5.800 1.200 1.500 5.500l4.300 4.300" /></svg>Voltar ao painel</Link>
+        <Link href="/" className="go"><Icon name="left" />Voltar ao painel</Link>
         <div><h1>Outbreak<br />Watch</h1><p>Um painel de luzes apagadas. Acende onde há risco.</p></div>
       </header>
 
@@ -84,7 +85,7 @@ export default function Brand() {
         <div className="kit-text"><h2>As formas</h2><p>Os blocos são como os widgets de um celular: quadrados de canto redondo, pílulas e discos. Um deles, por tela, é claro.</p></div>
         <div className="kit-parts">
           <figure className="pale"><figcaption>Disco de chance</figcaption><Dial chance={0.47} label="Exemplo" /></figure>
-          <figure className="round"><Glyph text="14" across={13} label="14" /></figure>
+          <figure className="round"><Glyph text="14" across={21} label="14" /></figure>
           <figure><figcaption>Chance em uma linha</figcaption><ul className="kit-list">{[0.003, 0.03, 0.12, 0.34, 0.71].map((c) => <li key={c}><ChanceBar chance={c} /></li>)}</ul></figure>
           <figure><figcaption>Variação e confiança</figcaption><ul className="kit-list"><li><Move now={18} before={9} /></li><li><Move now={6} before={11} /></li>{["Boa", "Razoável", "Fraca"].map((n) => <li key={n}><Confidence name={n} /></li>)}</ul></figure>
           <figure className="broad"><figcaption>O que pesa na previsão</figcaption><ReasonDots reasons={{ own_cases: 2.4, surroundings: 0.9, season: 1.4, history: -1.1, place: 0.1 }} /></figure>

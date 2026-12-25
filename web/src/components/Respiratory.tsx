@@ -7,6 +7,7 @@ import { VIRUS } from "@/lib/scales";
 import type { Snapshot, Virus } from "@/lib/types";
 import { Fact, Move } from "./brand";
 import { Columns, virusStacks } from "./charts";
+import { Scroll } from "./Scroll";
 import { Legend, Panel, Segmented } from "./ui";
 
 const total = (values: number[]) => values.reduce((a, b) => a + b, 0);
@@ -35,13 +36,13 @@ export function Respiratory({ data }: { data: Snapshot }) {
         <Columns first={r.first} weeks={Number(weeks)} complete={r.lastComplete} series={series} under={under} label="Casos graves por semana e vírus" extra={(i) => [["Mortes", count(r.deaths[i])]]} />
       </Panel>
       <Panel title="Regiões de saúde" note="Ordenadas por casos por 100 mil habitantes">
-        <div className="scroll"><table>
+        <Scroll><table>
           <thead><tr><th className="name">Região</th><th>Casos</th><th>Por 100 mil</th><th>Variação</th><th>UTI</th><th>Mortes</th></tr></thead>
           <tbody>{rows.map((row) => {
             const p = people.get(row.id)!;
             return <tr key={row.id}><td className="name">{p.name}<small>{p.within}</small></td><td>{count(row.cases)}</td><td>{decimal(per100k(row.cases, p.people))}</td><td><Move now={row.cases} before={row.before} /></td><td>{count(row.intensive)}</td><td>{count(row.deaths)}</td></tr>;
           })}</tbody>
-        </table></div>
+        </table></Scroll>
       </Panel>
       <Panel title="Vírus em circulação" note="Últimas 4 semanas completas">
         <table>

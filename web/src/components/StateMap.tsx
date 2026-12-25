@@ -5,6 +5,7 @@ import type { Point } from "@/lib/atlas";
 import { LABEL, Stage, WAYS, type Flag } from "@/lib/stage";
 import type { Level } from "@/lib/types";
 import { SHAPES } from "./Alerts";
+import { Icon } from "./Icon";
 import { useSize } from "./ui";
 
 type Props = {
@@ -89,15 +90,15 @@ export const StateMap = memo(function StateMap({ label, level, color, group, sel
                 </g>
               );
             })}
-            <g className="mark" transform={`scale(${0.62 * unit})`}><rect x="-14" y="-14" width="28" height="28" rx="6" /><path d={SHAPES[flag.grade].edge} className="edge" /><path d={SHAPES[flag.grade].core} fill="#fff" /></g>
+            <g className="mark" transform={`scale(${0.5 * unit})`}><rect x="-14" y="-14" width="28" height="28" rx="6" /><path d={SHAPES[flag.grade].edge} className="edge" /><path d={SHAPES[flag.grade].core} fill="#fff" /></g>
           </g>
         ))}
       </svg>
       {zoom && ready && (
         <div className="zoom" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onPointerMove={(e) => { e.stopPropagation(); point(e, null); }}>
-          <button type="button" aria-label="Aproximar" onClick={() => stage.current?.closer(1.7)} disabled={times >= 7}><svg viewBox="0 0 14 14" aria-hidden><path d="M7 2v10M2 7h10" /></svg></button>
-          <button type="button" aria-label="Afastar" onClick={() => stage.current?.closer(1 / 1.7)} disabled={times === 1}><svg viewBox="0 0 14 14" aria-hidden><path d="M2 7h10" /></svg></button>
-          <button type="button" aria-label="Ver o estado inteiro" onClick={() => stage.current?.home()} disabled={times === 1}><svg viewBox="0 0 14 14" aria-hidden><path d="M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9" /></svg></button>
+          <button type="button" aria-label="Aproximar" onClick={() => stage.current?.closer(1.7)} disabled={times >= 7}><Icon name="plus" /></button>
+          <button type="button" aria-label="Afastar" onClick={() => stage.current?.closer(1 / 1.7)} disabled={times === 1}><Icon name="minus" /></button>
+          <button type="button" aria-label="Ver o estado inteiro" onClick={() => stage.current?.home()} disabled={times === 1}><Icon name="whole" /></button>
         </div>
       )}
     </div>

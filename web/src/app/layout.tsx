@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bitter, Doto, Geist, Geist_Mono } from "next/font/google";
+import { PageBar } from "@/components/Scroll";
+import { HEAT_LINE } from "@/lib/scales";
 import "./globals.css";
 
 // Numbers are dots, titles are a thin slab, labels are monospaced, and everything that is read is Geist.
@@ -15,12 +17,12 @@ export const metadata: Metadata = {
   other: { "darkreader-lock": "true" },
 };
 
-export const viewport: Viewport = { themeColor: "#1a1a1a", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#000000", colorScheme: "dark" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" className={[dots, slab, sans, mono].map((f) => f.variable).join(" ")}>
-      <body>{children}</body>
+    <html lang="pt-BR" style={{ "--heat": HEAT_LINE } as React.CSSProperties} className={[dots, slab, sans, mono].map((f) => f.variable).join(" ")}>
+      <body>{children}<PageBar /></body>
     </html>
   );
 }

@@ -2,22 +2,39 @@ import { rate } from "./format";
 import { C } from "./palette";
 import type { Disease } from "./types";
 
-/** Bands of chance: a pixel that is off, brighter and brighter, and red when it is more likely than not. The words are ours; the study's page says so. */
+const FROM = [0, 0.01, 0.05, 0.2, 0.5];
+/** Where a chance falls on the scale, from 0 to 1. Each band takes the same room, because the low ones are where most places are. */
+export function onScale(chance: number): number {
+  const i = FROM.findLastIndex((from) => chance >= from), to = FROM[i + 1] ?? 1;
+  return (i + Math.min(1, (chance - FROM[i]) / (to - FROM[i]))) / FROM.length;
+}
+/** The colours of chance, in 25 lights: shades of one red, from a light that is almost off to the brightest one. */
+export const TONES = (() => {
+  const stops = ["#2c2828", "#5a1c1f", "#97191f", "#d71921", "#ff4337", "#ff9384"].map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+  return Array.from({ length: 25 }, (_, n) => { const at = (n / 24) * 5, i = Math.min(4, Math.floor(at)); return `#${stops[i].map((v, c) => Math.round(v + (stops[i + 1][c] - v) * (at - i)).toString(16).padStart(2, "0")).join("")}`; });
+})();
+/** A place that is already past the limit. */
+export const OVER = TONES[22];
+export const heat = (chance: number) => TONES[Math.min(24, Math.floor(onScale(chance) * 25))];
+/** The same colours along a line, for everything that fills up with a chance. */
+export const HEAT_LINE = `linear-gradient(90deg, ${TONES.map((c, i) => `${c} ${i * 4}% ${i * 4 + 4}%`).join(", ")})`;
+
+/** Bands of chance. The words are ours; the study's page says so. */
 export const RISK = [
-  { from: 0, color: "#3a3a3a", name: "Muito baixo", text: "até 1%" },
-  { from: 0.01, color: "#6a6a6a", name: "Baixo", text: "1 a 5%" },
-  { from: 0.05, color: "#a6a6a6", name: "Moderado", text: "5 a 20%" },
-  { from: 0.2, color: C.white, name: "Alto", text: "20 a 50%" },
-  { from: 0.5, color: C.red, name: "Muito alto", text: "mais de 50%" },
+  { from: 0, color: TONES[2], name: "Muito baixo", text: "até 1%" },
+  { from: 0.01, color: TONES[7], name: "Baixo", text: "1 a 5%" },
+  { from: 0.05, color: TONES[12], name: "Moderado", text: "5 a 20%" },
+  { from: 0.2, color: TONES[17], name: "Alto", text: "20 a 50%" },
+  { from: 0.5, color: TONES[22], name: "Muito alto", text: "mais de 50%" },
 ] as const;
 
-/** Cases per 100,000 people, from a pixel that is off to white. */
+/** Cases per 100,000 people, in five of the same reds. */
 export const INCIDENCE = [
-  { from: 0, color: "#3a3a3a", text: "0" },
-  { from: 0.01, color: "#5e5e5e", text: "até 10" },
-  { from: 10, color: "#8f8f8f", text: "10 a 30" },
-  { from: 30, color: "#c4c4c4", text: "30 a 100" },
-  { from: 100, color: C.white, text: "mais de 100" },
+  { from: 0, color: TONES[0], text: "0" },
+  { from: 0.01, color: TONES[6], text: "até 10" },
+  { from: 10, color: TONES[11], text: "10 a 30" },
+  { from: 30, color: TONES[17], text: "30 a 100" },
+  { from: 100, color: TONES[24], text: "mais de 100" },
 ] as const;
 
 export function band<T extends { from: number }>(bands: readonly T[], value: number): T {
@@ -61,7 +78,7 @@ export const GRADE = {
 } as const;
 
 /** Monthly counts, from none to the most, with ink that can be read on each step. */
-const HEAT = ["#121212", "#222222", "#343434", "#4d4d4d", "#6f6f6f", "#adadad", "#ffffff"];
+const HEAT = ["#141212", "#2c1b1c", TONES[5], TONES[9], TONES[14], TONES[19], TONES[24]];
 /** One epidemic can be a hundred times the usual, so the steps follow how the months rank, and the last ones are only for the peaks. */
 export function heatBands(values: number[]): { from: number; color: string; text: string; ink?: string }[] {
   const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
@@ -73,7 +90,7 @@ export function heatBands(values: number[]): { from: number; color: string; text
   ].map((b) => ({ ...b, ink: HEAT.indexOf(b.color) >= 5 ? C.black : undefined }));
 }
 /** The movement from one month to the next. */
-export const MOVE = { fall: "#5c5c5c", ease: "#363636", flat: "#171717", grow: "#5e1216", rise: C.red };
+export const MOVE = { fall: "#6b6b6b", ease: "#3a3a3a", flat: "#171717", grow: "#5e1216", rise: C.red };
 
 export const VIRUS = {
   covid: { name: "Covid", color: C.white },

@@ -16,7 +16,7 @@ type Lift = { shapes: number[]; box: Box; pivot: Point; up: number };
 type Source = Flag & { at: Point; order: number; /** How strong it is, and how far it reaches, on the way to what they should be. */ power: number; reach: number; gone: boolean };
 type Dots = { array: WebGLVertexArrayObject; count: number; at: Ranges };
 
-const PITCH = 6.6, DEEPEST = 3, WAVES = 12, LEAN = 1.08, DIM = 0.4, HOVER = 0.3, CLOSEST = 7, SIDE = 0.78, HOME = { times: 1, x: 500, y: 480 };
+const PITCH = 3.9, DEEPEST = 2, WAVES = 12, LEAN = 1.08, DIM = 0.4, HOVER = 0.3, CLOSEST = 7, HOME = { times: 1, x: 500, y: 480 };
 /** How far a wave goes, how often one leaves, and how long each still picture of it lasts: it moves by steps, as on a panel of lights. */
 const REACH: Record<Grade, number> = { critical: 104, serious: 76, warning: 40 }, BEAT = 80, EVERY: Record<Grade, number> = { critical: 2600, serious: 3800, warning: 3800 };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, held = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
@@ -52,9 +52,9 @@ const SOURCES = {
       float sides = floor(fract(p.z) * 4. + .5); vec4 k = texelFetch(tint, ivec2(int(p.z), 0), 0); vec2 at = place(p.xy); float lit = 0.;
       for (int i = 0; i < count; i++) { float far = distance(at, source[i].xy); if (far < source[i].z) for (int w = 0; w < 2; w++) lit = max(lit, max(0., 1. - abs(far - beat[i][w] * source[i].z) / band) * (1. - beat[i][w]) * source[i].w); }
       lit = min(1., ceil(lit * 4.) / 4.);
-      r = size.x * ${SIDE / 2} * size.y;
+      r = size.x / 2. * size.y;
       cut = vec2(mod(sides, 2.), floor(sides / 2.)) * edge * r;
-      c = mix(k.rgb * light, vec3(.843, .098, .129), lit);
+      c = mix(k.rgb * light, vec3(1., .42, .37), lit);
       gl_Position = clip(at); gl_PointSize = 2. * (r * ratio + 1.);
     }`, `${INK} in vec3 c; in float r; in vec2 cut; uniform float ratio;
     void main() { vec2 d = (gl_PointCoord - .5) * 2. * (r * ratio + 1.), far = max(-d, d + cut * ratio); o = vec4(c, 1.) * clamp(r * ratio - max(far.x, far.y) + .5, 0., 1.); }`],
@@ -77,7 +77,7 @@ export class Stage {
   private still = window.matchMedia("(prefers-reduced-motion: reduce)");
   private width = 0; private height = 0; private unit = 1; private top = 0; private bottom = 0; private ratio = 1;
   private near = HOME; private goal: View = { scale: 0, x: 0, y: 0 }; private mid = this.goal; private cam = this.goal; private lag = 80;
-  private pitch = 0; private base = 1; private focus = 0; private look: Paint | null = null; private fade = { from: new Float32Array(), to: new Float32Array(), now: new Float32Array(), wait: new Float32Array(), began: 0, lasts: 0, on: false };
+  private pitch = 0; /** From one pixel to the next, and the side of each, in whole pixels of the screen. */ private cell = 4; private side = 3; private base = 1; private focus = 0; private look: Paint | null = null; private fade = { from: new Float32Array(), to: new Float32Array(), now: new Float32Array(), wait: new Float32Array(), began: 0, lasts: 0, on: false };
   private sources: Source[] = []; private lit: number | null = null;
   private lifts = new Map<string, Lift>(); private chosen: number[] = []; private over: number[] = [];
   private frame = 0; private timer = 0; private last = 0; private seen = true; private watch: IntersectionObserver;
@@ -101,7 +101,8 @@ export class Stage {
     Object.assign(this, { width, height, unit, top, bottom });
     if (same) return this.aim(110);
     this.ratio = Math.min(2, window.devicePixelRatio || 1); this.canvas.width = Math.round(width * this.ratio); this.canvas.height = Math.round(height * this.ratio);
-    this.base = this.whole(); this.pitch = (PITCH * unit) / this.base;
+    const step = Math.max(3, Math.round(PITCH * unit * this.ratio));
+    this.cell = step / this.ratio; this.side = (step - Math.max(1, Math.round(step * 0.22))) / this.ratio; this.base = this.whole(); this.pitch = this.cell / this.base;
     this.card?.dots.clear();
     this.aim(0);
     // A new size empties the canvas, so it is filled again before anyone sees it.
@@ -177,7 +178,10 @@ export class Stage {
   }
   private view(): View {
     const { near } = this, scale = this.whole() * near.times, [mx, my] = this.middle(), plain = { scale, x: mx - near.x * scale, y: my - near.y * scale }, pivot = this.pivot();
-    if (near.times > 1 || !pivot) return plain;
+    if (near.times > 1) return plain;
+    // At rest, every pixel of the map covers whole pixels of the screen.
+    const { ratio } = this, whole = (v: number) => (Math.round(v * ratio) + ((this.side * ratio) % 2) / 2) / ratio;
+    if (!pivot) return { scale, x: whole(plain.x), y: whole(plain.y) };
     return { scale: scale * LEAN, x: plain.x - pivot[0] * scale * (LEAN - 1), y: plain.y - pivot[1] * scale * (LEAN - 1) };
   }
   /** Sends the camera to where it should be. Its start is as soft as its end: it follows a point that follows the goal. */
@@ -341,16 +345,16 @@ export class Stage {
     };
 
     // How close the pixels are to each other now, and how grown the newest ones are. All together always cover the same.
-    const apart = (cam.scale * this.pitch) / (PITCH * unit), depth = held(apart <= 1 ? 1 : Math.floor(Math.log2(apart)) + 1, 1, DEEPEST), spread = apart / 2 ** (depth - 1), young = held((spread - 1.15) / 0.85, 0, 1), grown = spread < 1 ? spread : held(Math.sqrt(Math.max(1, spread * spread - 3 * young * young)), 1, 1.2);
+    const apart = (cam.scale * this.pitch) / this.cell, depth = held(apart <= 1 ? 1 : Math.floor(Math.log2(apart)) + 1, 1, DEEPEST), spread = apart / 2 ** (depth - 1), young = spread > 2 ? spread / 2 : held((spread - 1.15) / 0.85, 0, 1), grown = spread < 1 ? spread : spread > 2 ? spread / 2 : held(Math.sqrt(Math.max(1, spread * spread - 3 * young * young)), 1, 1.2);
     const waves = this.waves(), where = new Float32Array(WAVES * 4), beat = new Float32Array(WAVES * 2);
     waves.forEach((s, i) => { where.set([cam.x + s.at[0] * cam.scale, cam.y + s.at[1] * cam.scale, s.reach * unit, Math.min(1, s.power)], i * 4); for (const w of [0, 1]) beat[i * 2 + w] = this.still.matches || this.soft ? 0.45 + w * 0.3 : (Math.floor(now / BEAT) * BEAT / EVERY[s.grade] + w / 2 + s.order * 0.37) % 1; });
     const seen = (s: number) => { const b = shapes[s].box; return cam.x + b[2] * cam.scale > 0 && cam.x + b[0] * cam.scale < width && cam.y + b[3] * cam.scale > 0 && cam.y + b[1] * cam.scale < height; };
     const dots = () => {
-      const at = pen("dots"); over(); gl.bindTexture(gl.TEXTURE_2D, card.tint); gl.uniform1i(at.count, waves.length); gl.uniform1f(at.light, 1 - DIM * focus); gl.uniform1f(at.band, 12 * unit); gl.uniform1f(at.edge, 0.62 * held(1 - (cam.scale / base - 1.15) / 0.5, 0, 1));
+      const at = pen("dots"); over(); gl.bindTexture(gl.TEXTURE_2D, card.tint); gl.uniform1i(at.count, waves.length); gl.uniform1f(at.light, 1 - DIM * focus); gl.uniform1f(at.band, 9 * unit); gl.uniform1f(at.edge, 0.62 * held(1 - (cam.scale / base - 1.15) / 0.5, 0, 1));
       if (at.source) gl.uniform4fv(at.source, where); if (at.beat) gl.uniform2fv(at.beat, beat);
       const put = ({ array, count, at: ranges }: Dots, grow: number, all: boolean) => {
         if (grow < 0.03 || !count) return;
-        gl.bindVertexArray(array); gl.uniform2f(at.size, PITCH * unit, grow);
+        gl.bindVertexArray(array); gl.uniform2f(at.size, this.side, grow);
         if (all) return gl.drawArrays(gl.POINTS, 0, count);
         let start = 0, many = 0;
         const flush = () => { if (many) gl.drawArrays(gl.POINTS, start, many); many = 0; };
@@ -359,10 +363,10 @@ export class Stage {
       };
       for (let d = 0; d < depth; d++) put(this.grid(card, level, d), grown, d < 2);
       if (young > 0) put(this.grid(card, level, depth), young, depth < 2);
-      put(this.single(card, level, 1), depth > 1 ? 0 : grown * (1 - young), true); put(this.single(card, level, 2), depth > 2 ? 0 : depth > 1 ? grown * (1 - young) : grown, true);
+      const fading = grown * Math.max(0, 1 - young); put(this.single(card, level, 1), depth > 1 ? 0 : fading, true); put(this.single(card, level, 2), depth > 1 ? fading : grown, true);
     };
 
-    const step = (cam.scale * this.pitch) / 2 ** (depth - 1), side = SIDE * PITCH * unit, [ground] = [rgb(C.black)];
+    const step = (cam.scale * this.pitch) / 2 ** (depth - 1), side = this.side, [ground] = [rgb(C.black)];
     { const at = pen("field"); over(); gl.bindVertexArray(card.blank); gl.uniform4f(at.ink, ...rgb("#101010"), 1); gl.uniform4f(at.grid, step, side * grown, step / 2, young > 0.03 ? side * young : 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     face(ground, 1);
     dots();
@@ -372,7 +376,7 @@ export class Stage {
     // The chosen place comes a little to the front, in one clean colour.
     for (const it of [...this.lifts.values()].sort((a, b) => a.up - b.up)) {
       lift = [...it.pivot, 1 + held((9 * unit) / (Math.max(it.box[2] - it.box[0], it.box[3] - it.box[1]) * cam.scale), 0.025, 0.3) * held((it.up - HOVER) / (1 - HOVER), 0, 1)];
-      face(rgb(C.yellow), it.up, it.shapes);
+      face(rgb(C.white), it.up, it.shapes);
     }
   }
   /** For a browser without WebGL: the same map with whole places instead of dots. */
@@ -383,6 +387,6 @@ export class Stage {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height); ctx.setTransform(ratio * cam.scale, 0, 0, ratio * cam.scale, ratio * cam.x, ratio * cam.y); ctx.lineJoin = "round";
     shapes.forEach(({ path }, i) => { ctx.fillStyle = `rgb(${[0, 1, 2].map((c) => Math.round(fade.now[i * 4 + c])).join()})`; ctx.fill(path); });
     ctx.strokeStyle = C.black; ctx.lineWidth = 0.7 / cam.scale; for (const { path } of shapes) ctx.stroke(path);
-    ctx.fillStyle = C.yellow; for (const s of shapes) if (chosen.includes(s.id)) ctx.fill(s.path);
+    ctx.fillStyle = C.white; for (const s of shapes) if (chosen.includes(s.id)) ctx.fill(s.path);
   }
 }

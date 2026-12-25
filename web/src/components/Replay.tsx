@@ -2,17 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, addWeeks, count, epiWeek, longDate, percent, seasonOf, span } from "@/lib/format";
-import { C } from "@/lib/palette";
-import { band, DISEASE, RISK } from "@/lib/scales";
+import { DISEASE, heat, OVER } from "@/lib/scales";
 import type { AllScores } from "@/lib/situation";
 import type { Disease, Snapshot } from "@/lib/types";
 import { StateMap } from "./StateMap";
-import { Ruler } from "./brand";
+import { HeatRuler, Ruler } from "./brand";
+import { Icon } from "./Icon";
 import { Num } from "./Glyph";
 import { Panel, Segmented, Slider, TipRows, useTip } from "./ui";
 
 type Film = { ids: number[]; weeks: string[]; chance: Uint8Array; truth: Uint8Array };
-const HAPPENED = C.red, QUIET = "#3a3a3a", MAP = { top: 66, bottom: 50, quick: true };
+const HAPPENED = OVER, QUIET = "#2c2828", MAP = { top: 54, bottom: 44, quick: true };
 const films = new Map<Disease, Film>();
 
 async function load(disease: Disease): Promise<Film> {
@@ -56,7 +56,7 @@ function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; s
 
   const said = useCallback((id: number) => chance[at * size + place.get(id)!] / 250, [chance, at, size, place]);
   const was = useCallback((id: number) => truth[at * size + place.get(id)!] === 1, [truth, at, size, place]);
-  const saidColor = useCallback((id: number) => band(RISK, said(id)).color, [said]);
+  const saidColor = useCallback((id: number) => heat(said(id)), [said]);
   const wasColor = useCallback((id: number) => (was(id) ? HAPPENED : QUIET), [was]);
   const hover = useCallback((e: React.PointerEvent, id: number | null) => {
     if (!id) return hide();
@@ -71,7 +71,7 @@ function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; s
     <div className="replay">
       <Panel title="O que a previsão dizia" className="stage" note={`Com os dados disponíveis em ${longDate(addDays(weeks[at], 6))}`}>
         <div className="map-box"><StateMap label="Chance prevista naquela semana" level={level} color={saidColor} onHover={hover} {...MAP} /></div>
-        <footer><Ruler dots items={RISK} /></footer>
+        <footer><HeatRuler /></footer>
       </Panel>
       <Panel title="O que aconteceu" className="stage" note={`Entre ${span(addWeeks(weeks[at], gap), 4).replace(" – ", " e ")}`}>
         <div className="map-box"><StateMap label={`Lugares: ${had.toLowerCase()}`} level={level} color={wasColor} onHover={hover} {...MAP} /></div>
@@ -81,7 +81,7 @@ function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; s
         tools={<Segmented label="Temporada" value={String(season)} options={seasons.map((s) => [String(s), dengue ? `${s - 1}/${String(s).slice(2)}` : String(s)])} onChange={(s) => { setPlaying(false); const i = weeks.findIndex((w) => groupOf(w) === Number(s)); setAt(Math.min(weeks.length - 1, i + 20)); }} />}>
         <div className="player">
           <button type="button" className="play" aria-label={playing ? "Pausar" : "Reproduzir"} onClick={() => { if (!playing && at === weeks.length - 1) setAt(0); setPlaying(!playing); }}>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden>{playing ? <path d="M3 2h3v10H3zM8 2h3v10H8z" /> : <path d="M3.500 1.800 11.500 7l-8 5.200z" />}</svg>
+            <Icon name={playing ? "pause" : "play"} size={2} />
           </button>
           <div className="reel">
             <svg viewBox={`0 0 ${weeks.length} 40`} preserveAspectRatio="none" aria-hidden>

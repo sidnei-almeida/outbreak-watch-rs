@@ -6,8 +6,9 @@ import { DISEASE, GRADE } from "@/lib/scales";
 import type { Alert, Grade } from "@/lib/situation";
 import type { Disease, Snapshot } from "@/lib/types";
 import { Move } from "./brand";
-import { Num } from "./Glyph";
+import { Icon } from "./Icon";
 import { Spark } from "./charts";
+import { Scroll } from "./Scroll";
 import { usePopover } from "./ui";
 
 const GRADES: Grade[] = ["critical", "serious", "warning"];
@@ -27,16 +28,18 @@ export function Tallies({ alerts }: { alerts: Alert[] }) {
   return <span className="tallies">{GRADES.map((g) => { const n = alerts.filter((a) => a.grade === g).length; return n > 0 && <span key={g}><Mark grade={g} />{n}</span>; })}</span>;
 }
 
-/** Every disease, always in sight, as the tiles of a control panel: how much, which way, and whether it needs a look. */
+/** Every disease, always in sight: whether it needs a look, how its last half year went, how many cases, and which way they go. */
 export function DiseaseList({ data, disease, alerts, onSelect }: { data: Snapshot; disease: Disease | null; alerts: Alert[]; onSelect: (disease: Disease) => void }) {
   return (
     <div className="diseases" role="group" aria-label="Doença">
-      {DISEASES.map((d, i) => {
-        const { tally: [now, before], state, lastComplete } = data.diseases[d], end = weeksBetween(state.first, lastComplete) + 1;
+      {DISEASES.map((d) => {
+        const { tally: [now, before], state, lastComplete } = data.diseases[d], end = weeksBetween(state.first, lastComplete) + 1, mine = alerts.filter((a) => a.disease === d), worst = GRADES.find((g) => mine.some((a) => a.grade === g));
         return (
           <button key={d} type="button" aria-pressed={d === disease} onClick={() => onSelect(d)}>
-            <span className="term">{DISEASE[d].name}</span><Num>{count(now)}</Num>
-            <Move now={now} before={before} /><Tallies alerts={alerts.filter((a) => a.disease === d)} />{!i && <Spark values={state.cases.slice(0, end).slice(-26)} whole width={104} height={26} />}
+            <span className="state">{worst ? <Mark grade={worst} size={11} /> : <i />}</span>
+            <span className="term">{DISEASE[d].name}</span><small>{mine.length ? `${mine.length} ${mine.length === 1 ? "alerta" : "alertas"}` : "Sem alertas"}</small>
+            <Spark values={state.cases.slice(0, end).slice(-26)} whole width={52} height={20} />
+            <b>{count(now)}</b><Move now={now} before={before} />
           </button>
         );
       })}
@@ -50,11 +53,11 @@ export function AlertCenter({ alerts, onSelect }: { alerts: Alert[]; onSelect: (
   return (
     <div className="center" ref={box}>
       <button type="button" className="bell" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {alerts.length ? <Tallies alerts={alerts} /> : null}<span>{alerts.length ? (alerts.length === 1 ? "alerta" : "alertas") : "Sem alertas"}</span>
+        <span>{alerts.length ? (alerts.length === 1 ? "Alerta" : "Alertas") : "Sem alertas"}</span>{alerts.length ? <Tallies alerts={alerts} /> : null}<Icon name="down" size={1.4} />
       </button>
       {open && (
         <div className="sheet" role="dialog" aria-label="Alertas">
-          <div className="scroll">
+          <Scroll>
             {DISEASES.map((d) => ({ d, mine: alerts.filter((a) => a.disease === d) })).filter(({ mine }) => mine.length).map(({ d, mine }) => (
               <section key={d}>
                 <h3>{DISEASE[d].name}</h3>
@@ -66,7 +69,7 @@ export function AlertCenter({ alerts, onSelect }: { alerts: Alert[]; onSelect: (
               </section>
             ))}
             {!alerts.length && <p className="empty">Nenhuma doença em alerta agora.</p>}
-          </div>
+          </Scroll>
           <ul className="key">{GRADES.map((g) => <li key={g}><Mark grade={g} />{GRADE[g].name}</li>)}</ul>
         </div>
       )}

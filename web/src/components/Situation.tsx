@@ -2,12 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addWeeks, count, decimal, epiWeek, per100k, percent, span } from "@/lib/format";
-import { C } from "@/lib/palette";
-import { band, DISEASE, GRADE, rateBands, RISK, ruleText } from "@/lib/scales";
+import { band, DISEASE, GRADE, heat, onScale, OVER, rateBands, ruleText } from "@/lib/scales";
 import { alertsOf, placesOf, ruleOf, skillOf, type AllScores, type Grade, type Place } from "@/lib/situation";
 import type { Disease, Level, Snapshot } from "@/lib/types";
 import { Mark } from "./Alerts";
-import { Confidence, Fact, Gauge, Move, onScale, Ruler, ScoreLine } from "./brand";
+import { Confidence, Fact, Gauge, HeatRuler, Move, Ruler, ScoreLine } from "./brand";
 import { Num } from "./Glyph";
 import { YearClock } from "./charts";
 import type { Focus } from "./Dashboard";
@@ -18,7 +17,7 @@ import { StateMap } from "./StateMap";
 import { Panel, Segmented, TipRows, useTip } from "./ui";
 
 type Metric = "chance" | "rate";
-const LISTED = 5, GRADES = ["critical", "serious", "warning"] as const;
+const LISTED = 7, GRADES = ["critical", "serious", "warning"] as const;
 
 /** Everything about one disease now: the risk, the alerts, every place, and how this season compares. The same screen for all of them. */
 export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Snapshot; scores: AllScores; focus: Focus; onFocus: (change: Partial<Focus>) => void; onChoose: (id: number | null) => void }) {
@@ -38,7 +37,7 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
   const bands = useMemo(() => rateBands(places.map(rateOf)), [places, rateOf]);
   const grades = useMemo(() => new Map<number, Grade>(alerts.filter((a) => a.place && a.level === level).map((a) => [a.place!.id, a.grade])), [alerts, level]);
   // Red is for a place that is past the limit, or more likely than not to get there.
-  const color = useCallback((id: number) => { const p = owner.get(id)!; return metric === "rate" ? band(bands, rateOf(p)).color : (grades.get(p.id) ?? "warning") !== "warning" ? C.red : band(RISK, p.chance ?? 0).color; }, [owner, metric, bands, rateOf, grades]);
+  const color = useCallback((id: number) => { const p = owner.get(id)!; return metric === "rate" ? band(bands, rateOf(p)).color : (grades.get(p.id) ?? "warning") !== "warning" ? OVER : heat(p.chance ?? 0); }, [owner, metric, bands, rateOf, grades]);
   const raised = useMemo(() => new Map(alerts.filter((a) => a.place).map((a) => [a.place!.ids[0], a])), [alerts]);
   const marks = useMemo(() => [...raised].map(([id, a]) => ({ id, grade: a.grade, name: a.place!.name, note: a.grade === "warning" ? undefined : a.reason.split(": ").at(-1)!.replace(" em 4 semanas", "") })), [raised]);
   const pick = useCallback((id: number | null) => { const p = id === null ? null : owner.get(id); if (p === undefined) onFocus({ level: "region", place: id }); else onChoose(p && p.id); }, [owner, onChoose, onFocus]);
@@ -60,7 +59,7 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
     const mine = alert ?? raised.get(p.ids[0]);
     show(e, <>
       <TipRows title={titleOf(p, disease, owner.has(id!) ? level : "region")} rows={[
-        ...(p.chance !== null ? [[own || !owner.has(id!) ? `Chance de ${about.event}` : `Chance de ${about.event} na região`, percent(p.chance), band(RISK, p.chance).color] as [string, string, string]] : []),
+        ...(p.chance !== null ? [[own || !owner.has(id!) ? `Chance de ${about.event}` : `Chance de ${about.event} na região`, percent(p.chance), heat(p.chance)] as [string, string, string]] : []),
         ...(rare ? [[`Casos em ${year}`, count(p.years?.[year] ?? 0)] as [string, string]] : [["Casos em 4 semanas", count(p.tally[0])], ["Por 100 mil", decimal(per100k(p.tally[0], p.people))]] as [string, string][]),
       ]} />
       {mine && <p className="reason"><Mark grade={mine.grade} size={13} />{mine.reason}</p>}
@@ -74,11 +73,11 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
   return (
     <div className="situation">
       <dl className="facts">
-        <Fact wide label={`Maior chance de ${about.event}`} red={(top.chance ?? 0) >= 0.5} value={forecast ? <><Num>{percent(top.chance ?? 0)}</Num><Gauge part={onScale(top.chance ?? 0)} steps={25} red={(top.chance ?? 0) >= 0.5} /></> : "–"}>{!forecast ? "Arquivo federal atrasado" : own ? titleOf(top, disease, level) : top.within}</Fact>
+        <Fact wide label={`Maior chance de ${about.event}`} value={forecast ? <><Num>{percent(top.chance ?? 0)}</Num><Gauge part={onScale(top.chance ?? 0)} steps={50} heat /></> : "–"}>{!forecast ? "Arquivo federal atrasado" : own ? titleOf(top, disease, level) : top.within}</Fact>
         <Fact label="Em alerta" disc={String(placed.length)}>{placed.length ? <span className="grades">{GRADES.filter(counted).map((g) => <span key={g}><Mark grade={g} />{counted(g)}</span>)}</span> : "Nenhum lugar"}</Fact>
         <Fact label="Casos em 12 meses" value={count(twelve)}><Move now={twelve} before={twelveBefore} /> que nos 12 antes</Fact>
         <Fact label="Mortes em 12 meses" value={count(deaths)}>Nos registros federais</Fact>
-        <Fact label="Confiança da previsão" value={<Confidence name={skill.name} />}>{Math.round(skill.gain * 100)}% melhor que supor a média</Fact>
+        <Fact label="Confiança da previsão" value={<Confidence name={skill.name} />}>{Math.round(skill.gain * 100)}% melhor que a média</Fact>
       </dl>
       <section className="stage map-panel" aria-label="Mapa">
         <header>
@@ -89,7 +88,7 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
           </div>
         </header>
         <div className="map-box">
-          <StateMap label={`Mapa do Rio Grande do Sul, ${about.name}`} level={level} color={color} selected={picked?.ids} kin={kin} group={rare ? group : undefined} alerts={marks} lit={lit} onSelect={pick} onHover={hover} top={62} bottom={placed.length ? 104 : 56} zoom />
+          <StateMap label={`Mapa do Rio Grande do Sul, ${about.name}`} level={level} color={color} selected={picked?.ids} kin={kin} group={rare ? group : undefined} alerts={marks} lit={lit} onSelect={pick} onHover={hover} top={50} bottom={placed.length ? 70 : 48} zoom />
         </div>
         {placed.length > 0 && (
           <div className="watch">
@@ -102,7 +101,7 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
             {placed.length > LISTED && <p>e mais {placed.length - LISTED} no mapa</p>}
           </div>
         )}
-        <footer><Ruler dots items={metric === "chance" ? RISK.map((r) => (r.color === C.red && grades.size && about.event !== "caso novo" ? { ...r, text: `Mais de 50% ou em ${about.event}` } : r)) : bands} />{marks.length > 0 && <ul className="key">{GRADES.filter(counted).map((g) => <li key={g}><Mark grade={g} />{GRADE[g].name}</li>)}</ul>}</footer>
+        <footer>{metric === "chance" ? <HeatRuler /> : <Ruler items={bands} />}{marks.length > 0 && <ul className="key">{GRADES.filter(counted).map((g) => <li key={g}><Mark grade={g} />{GRADE[g].name}</li>)}</ul>}</footer>
         {tip}
       </section>
       <Panel title={rare ? "Macrorregiões" : level === "region" ? "Regiões de saúde" : "Municípios"} className="ranking" note={rare ? "Casos confirmados por ano" : `Casos de ${four.replace(" – ", " a ")}`}>

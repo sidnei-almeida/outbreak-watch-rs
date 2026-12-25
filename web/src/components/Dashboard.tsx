@@ -8,16 +8,16 @@ import { DISEASE } from "@/lib/scales";
 import { allAlerts, alertsOf, type Alert, type AllScores } from "@/lib/situation";
 import type { Disease, Level, Snapshot } from "@/lib/types";
 import { AlertCenter, DiseaseList } from "./Alerts";
-import { Arrow, Logo } from "./brand";
-import { Glyph } from "./Glyph";
+import { Arrow, Gauge, Logo } from "./brand";
 import { History } from "./History";
+import { Icon } from "./Icon";
 import { Method } from "./Method";
 import { Replay } from "./Replay";
 import { Respiratory } from "./Respiratory";
 import { Situation } from "./Situation";
 
-const VIEWS = [["situacao", "Situação"], ["historico", "Histórico"], ["retrospectiva", "Retrospectiva"]] as const;
-const MORE = [["respiratorias", "Respiratórias"], ["metodo", "Método"]] as const;
+const VIEWS = [["situacao", "Situação", "now"], ["historico", "Histórico", "bars"], ["retrospectiva", "Retrospectiva", "back"]] as const;
+const MORE = [["respiratorias", "Respiratórias", "pulse"], ["metodo", "Método", "text"]] as const;
 type View = (typeof VIEWS)[number][0] | (typeof MORE)[number][0];
 /** What the reader is looking at. It stays the same from one screen to the next. */
 export type Focus = { view: View; disease: Disease; level: Level; /** Nothing until a place is chosen. */ place: number | null };
@@ -36,16 +36,22 @@ export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores 
   return (
     <div className="shell">
       <aside className="rail">
-        <div className="brand"><Logo /><b>Outbreak<br />Watch <small>(RS)</small></b></div>
-        <DiseaseList data={data} disease={general ? null : disease} alerts={alerts} onSelect={pick} />
-        <nav className="more" aria-label="Sobre os dados">{MORE.map(([key, text]) => <button key={key} type="button" aria-current={key === view ? "page" : undefined} onClick={() => change({ view: key })}>{text}</button>)}<Link href="/marca">Marca</Link></nav>
-        <div className="imprint"><Glyph text={String(week.week)} across={13} part={week.week / 52} /><p>Semana {week.week} de {week.year}<br />Dados até {longDate(addDays(data.lastWeek, 6))}</p><p>Estudo independente. Não é um alerta oficial de saúde.</p></div>
+        <div className="brand"><Logo /><b>Outbreak<br />Watch</b><small>RS</small></div>
+        <section>
+          <h2><span>Doenças</span><span>4 semanas</span></h2>
+          <DiseaseList data={data} disease={general ? null : disease} alerts={alerts} onSelect={pick} />
+        </section>
+        <section>
+          <h2>Mais</h2>
+          <nav className="more" aria-label="Sobre os dados">{MORE.map(([key, text, icon]) => <button key={key} type="button" aria-current={key === view ? "page" : undefined} onClick={() => change({ view: key })}><Icon name={icon} />{text}</button>)}<Link href="/marca"><Icon name="ring" />Marca</Link></nav>
+        </section>
+        <div className="imprint"><p><span>Semana {week.week}</span><span>{week.year}</span></p><Gauge part={week.week / 52} steps={52} /><p>Dados até {longDate(addDays(data.lastWeek, 6))}</p><p>Estudo independente. Não é um alerta oficial de saúde.</p></div>
       </aside>
       <main>
         <header className="top">
           {general ? <div><h1>{view === "metodo" ? "Método" : "Respiratórias"}</h1><p>{view === "metodo" ? "O que é contado, como cada previsão é feita e quanto ela acerta." : "Covid, influenza, VSR e outros vírus que levaram gente ao hospital, lado a lado."}</p></div>
-            : <div><h1>{DISEASE[disease].name}</h1><p>{line.way !== 0 && <Arrow up={line.way > 0} />}<b>{line.start}{line.way || line.start === "Estável" ? "." : ""}</b> {line.text} {line.places}</p></div>}
-          {!general && <nav className="views" aria-label="Telas">{VIEWS.map(([key, text]) => <button key={key} type="button" aria-current={key === view ? "page" : undefined} onClick={() => change({ view: key })}>{text}</button>)}</nav>}
+            : <div><h1>{DISEASE[disease].name}</h1><span className={`trend ${line.way > 0 ? "up" : ""}`}>{line.way !== 0 && <Arrow up={line.way > 0} />}{line.start}</span><p>{line.text} {line.places}</p></div>}
+          {!general && <nav className="views" aria-label="Telas">{VIEWS.map(([key, text, icon]) => <button key={key} type="button" aria-current={key === view ? "page" : undefined} onClick={() => change({ view: key })}><Icon name={icon} size={1.5} />{text}</button>)}</nav>}
           <AlertCenter alerts={alerts} onSelect={go} />
         </header>
         {view === "situacao" && <Situation data={data} scores={scores} focus={focus} onFocus={change} onChoose={choose} />}

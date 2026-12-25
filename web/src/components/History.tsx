@@ -11,9 +11,11 @@ import type { Level, Snapshot } from "@/lib/types";
 import { useWeekly } from "@/lib/useWeekly";
 import { Arrow, Fact, Move, Ruler } from "./brand";
 import type { Focus } from "./Dashboard";
+import { Icon } from "./Icon";
 import { titleOf } from "./Detail";
 import { Macros } from "./Macros";
 import { growth } from "./Ranking";
+import { Scroll } from "./Scroll";
 import { Table, type Column } from "./Table";
 import { Panel, Segmented, TipRows, usePopover, useSize, useTip } from "./ui";
 
@@ -47,7 +49,7 @@ export function History({ data, scores, focus, onFocus }: { data: Snapshot; scor
       <div className="facts-row">
         <div className="picker" ref={box}>
           <span>Local</span>
-          {rare ? <b>{name}</b> : <button type="button" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}><b>{name}</b><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" strokeWidth="1.700" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m1.500 1.500 4.500 4.500 4.500-4.500" /></svg></button>}
+          {rare ? <b>{name}</b> : <button type="button" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}><b>{name}</b><Icon name="down" size={1.9} /></button>}
           <p>{place ? place.within : `${about.counts} de todo o estado`}</p>
           {open && (
             <div className="sheet" role="dialog" aria-label="Escolher o local">
@@ -100,7 +102,7 @@ function MonthBars({ months, usual, last, label }: { months: Month[]; usual: Usu
   // Each dot is worth the same number of cases. The ones past what is usual for the month are lit.
   const plot = useMemo(() => {
     if (room <= 0 || ground <= m.top) return null;
-    const size = fit(most, step, ground - m.top, 3.9 * unit, 14 * unit), groups: Record<string, Dot[]> = { common: [], over: [], "common open": [], "over open": [] };
+    const size = fit(most, step, ground - m.top, 2.9 * unit, 6 * unit), groups: Record<string, Dot[]> = { common: [], over: [], "common open": [], "over open": [] };
     shown.forEach((s, c) => {
       const normal = usual.get(s.key), wide = size.across * size.pitch, left = m.left + c * step + (step - wide) / 2 + size.pitch / 2;
       for (let k = 0; k * size.worth < s.cases; k++) {
@@ -166,7 +168,7 @@ function Calendar({ months, usual, mode, firstYear }: { months: Month[]; usual: 
   const moveColor = (now: number, before: number) => { const r = before ? now / before : 9; return r <= 0.5 ? MOVE.fall : r < 0.9 ? MOVE.ease : r <= 1.1 ? MOVE.flat : r < 2 ? MOVE.grow : MOVE.rise; };
   return (
     <>
-      <div className="scroll">
+      <Scroll>
         <table className="calendar" onPointerLeave={hide}>
           <thead><tr><th className="name">Ano</th>{LONG.map((_, i) => <th key={i}>{monthName(i)}</th>)}<th>Total</th><th>Pico</th></tr></thead>
           <tbody>{years.map((y) => {
@@ -186,7 +188,7 @@ function Calendar({ months, usual, mode, firstYear }: { months: Month[]; usual: 
             );
           })}</tbody>
         </table>
-      </div>
+      </Scroll>
       <div className="aside"><Ruler items={mode === "cases" ? bands : scale.map(([text, color]) => ({ color, text }))} /></div>
       {tip}
     </>
@@ -204,7 +206,7 @@ function Turns({ months }: { months: Month[] }) {
   }, [months]);
   return (
     <>
-      <ul className="turns scroll">
+      <Scroll><ul className="turns">
         {turns.map((t) => {
           const times = t.up ? (t.from.cases ? t.to.cases / t.from.cases : null) : t.to.cases ? t.from.cases / t.to.cases : null;
           return (
@@ -216,7 +218,7 @@ function Turns({ months }: { months: Month[] }) {
           );
         })}
         {!turns.length && <li className="empty">Nenhuma mudança de {LEAST} casos ou mais entre os meses.</li>}
-      </ul>
+      </ul></Scroll>
       <p className="aside">{!peaks ? "" : peaks.times * 2 >= peaks.of ? `O pico do ano foi em ${LONG[peaks.month]} em ${peaks.times} de ${peaks.of} anos. ` : "O mês do pico muda de um ano para outro. "}Uma subida conta quando os casos dobram, e uma descida quando caem pela metade. Antes disso, a tela diz que está começando.</p>
     </>
   );
