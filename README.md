@@ -4,6 +4,10 @@ Where the next outbreaks may appear in Rio Grande do Sul, Brazil, from open publ
 
 This is an independent study, not an official health alert.
 
+![The seven diseases side by side: a map of the regions with more than one alert, one line for each disease, and every region as a tile](docs/general.png)
+
+Choosing a town or region filters every chart, number and list, and the choice follows from one disease to the next.
+
 ![Dengue now: the map as a panel of lights, with waves leaving the alerts, and every place in a block](docs/dashboard.png)
 
 ![Covid month by month, each light worth the same number of cases](docs/history.png)
