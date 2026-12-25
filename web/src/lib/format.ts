@@ -3,7 +3,8 @@ const time = (day: string) => Date.parse(`${day}T00:00:00Z`);
 
 export const addDays = (day: string, days: number) => new Date(time(day) + days * DAY).toISOString().slice(0, 10);
 export const addWeeks = (day: string, weeks: number) => addDays(day, weeks * 7);
-export const weeksBetween = (from: string, to: string) => Math.round((time(to) - time(from)) / DAY / 7);
+export const daysBetween = (from: string, to: string) => (time(to) - time(from)) / DAY;
+export const weeksBetween = (from: string, to: string) => Math.round(daysBetween(from, to) / 7);
 
 const whole = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 const one = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });

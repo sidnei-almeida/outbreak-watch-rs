@@ -16,7 +16,7 @@ import { Detail, titleOf } from "./Detail";
 import { Macros } from "./Macros";
 import { Ranking } from "./Ranking";
 import { StateMap } from "./StateMap";
-import { Panel, Segmented, TipRows, useTip } from "./ui";
+import { Panel, Segmented, TipRows, useTip, type Where } from "./ui";
 
 type Metric = "chance" | "rate";
 const LISTED = 7, GRADES = ["critical", "serious", "warning"] as const;
@@ -46,7 +46,7 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
   const kin = useCallback((id: number) => owner.get(id)?.ids ?? [id], [owner]);
   const group = useCallback((id: number) => owner.get(id)?.id ?? id, [owner]);
   const { forecast, lastComplete } = outlook, four = span(addWeeks(lastComplete, -3), 4), ahead = forecast ? span(forecast.first, 4) : "";
-  const hover = useCallback((e: React.PointerEvent, id: number | null) => {
+  const hover = useCallback((e: Where, id: number | null) => {
     // On the map of municipalities, an alert mark can stand for a whole region.
     const alert = id ? raised.get(id) : undefined, p = id ? owner.get(id) ?? alert?.place : undefined;
     if (!p) return hide();

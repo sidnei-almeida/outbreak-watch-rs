@@ -1,24 +1,23 @@
 "use client";
 
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { addDays, addWeeks, count, decimal, epiWeek, longDate, monthName, per100k, percent, span, weeksBetween } from "@/lib/format";
 import { regionOf, type Local } from "@/lib/local";
 import { lede } from "@/lib/lede";
 import { LONG, monthsOf } from "@/lib/months";
 import { DISEASES } from "@/lib/places";
 import { DISEASE, GRADE, heat, onScale, OVER, RISK, TONES, VIRUS } from "@/lib/scales";
-import { smooth } from "@/lib/smooth";
 import { alertsOf, placesOf, skillOf, type Alert, type AllScores, type Grade, type Place } from "@/lib/situation";
 import type { Course, Disease, Outlook, PlaceCourses, Snapshot, Virus } from "@/lib/types";
 import type { usePlace } from "@/lib/useAsked";
 import { Mark, Tallies } from "./Alerts";
 import { Confidence, Fact, Gauge, HeatRuler, Move, Ruler } from "./brand";
-import { dates, useGlide } from "./charts";
+import { dates, Trace } from "./charts";
 import { Num } from "./Glyph";
 import { Scroll } from "./Scroll";
 import { StateMap } from "./StateMap";
 import { finder, match, Search } from "./Table";
-import { Panel, Segmented, TipRows, useSize, useTip, type TipRow } from "./ui";
+import { Panel, Segmented, TipRows, useSize, useTip, type TipRow, type Where } from "./ui";
 
 const START = "2018-12-30", SHORT: Record<Disease, string> = { dengue: "Den", covid: "Cov", mpox: "Mpx", influenza: "Inf", rsv: "VSR", chikungunya: "Chk", zika: "Zik" };
 const GRADES: Grade[] = ["critical", "serious", "warning"], worstOf = (alerts: (Alert | undefined)[]) => GRADES.find((g) => alerts.some((a) => a?.grade === g));
@@ -104,7 +103,7 @@ function Compare({ rows, lastWeek, own, waits, failed, onOpen }: { rows: Row[]; 
                     <span className="figure"><b>{count(total(Object.values(years)))}</b><small>desde 2022</small></span>
                   </> : <>
                     <span className="figure"><Num>{count(tally[0])}</Num><Move now={tally[0]} before={tally[1]} /></span>
-                    {failed ? <span className="chart strip waiting">Não carregou</span> : <Strip values={runs[n].values} open={runs[n].open} over={over} up={way > 0} onPoint={point} />}
+                    {failed ? <span className="chart strip waiting">Não carregou</span> : <Trace values={runs[n].values} lit={[runs[n].open - 4, runs[n].open]} open={runs[n].open} over={over} up={way > 0} onPoint={point} />}
                     <span className="figure"><b>{count(tally[2])}</b><Move now={tally[2]} before={tally[3]} /></span>
                   </>}
                   <span className="figure"><b>{top ? percent(top.chance) : "–"}</b><small>{top ? top.name : "Arquivo atrasado"}</small></span>
@@ -118,37 +117,6 @@ function Compare({ rows, lastWeek, own, waits, failed, onOpen }: { rows: Row[]; 
       </div>
       {tip}
     </Panel>
-  );
-}
-
-/** One thin line for a disease. Its last four whole weeks are bright, and red when they rise. What comes after them is still filling up. */
-function Strip({ values, open, over, up, onPoint }: { values: number[]; /** The last complete week. */ open: number; over: number | null; up: boolean; onPoint: (e: React.PointerEvent<SVGElement>) => void }) {
-  const [box, { width, height, unit }] = useSize<HTMLSpanElement>(), id = useId();
-  const most = Math.max(...values), top = most > 0 ? values.indexOf(most) : -1, goal = useMemo(() => { const peak = Math.max(...values, 1); return values.map((n) => n / peak); }, [values]), now = useGlide(goal);
-  const plot = useMemo(() => {
-    if (width < 60 || height < 24 || !now || now.length < 2) return null;
-    const base = height - 4 * unit, tall = base - 15 * unit, x = (i: number) => 3 * unit + (i / (now.length - 1)) * (width - 6 * unit), points = now.map((n, i): [number, number] => [x(i), base - n * tall]), line = smooth(points);
-    return { x, base, points, line, under: `${line}L${x(now.length - 1)} ${base}L${x(0)} ${base}z` };
-  }, [now, width, height, unit]);
-  // A file can be so late that its last week comes before the first one here.
-  const end = Math.max(0, Math.min(open, values.length - 1)), dot = 5 * unit, cut = plot ? [0, plot.x(Math.max(0, end - 4)), plot.x(end), width] : [];
-  return (
-    <span ref={box} className={`chart strip ${up ? "rises" : ""}`}>
-      {plot && (
-        <svg width={width} height={height} aria-hidden onPointerMove={onPoint}>
-          <defs>
-            <pattern id={`${id}grain`} width={dot} height={dot} patternUnits="userSpaceOnUse"><circle cx={dot / 2} cy={dot / 2} r={0.75 * unit} fill="#fff" /></pattern>
-            {[0, 1, 2].map((n) => <clipPath key={n} id={`${id}${n}`}><rect x={cut[n]} y={-10} width={Math.max(0, cut[n + 1] - cut[n])} height={height + 20} /></clipPath>)}
-          </defs>
-          <path className="grain" d={plot.under} fill={`url(#${id}grain)`} /><path className="base" d={`M${plot.x(0)} ${plot.base}H${plot.x(values.length - 1)}`} />
-          {["old", "lit", "open"].map((name, n) => <path key={name} className={`trace ${name}`} d={plot.line} clipPath={`url(#${id}${n})`} strokeWidth={(n === 1 ? 2.2 : 1.6) * unit} />)}
-          {top >= 0 && <text className="peak" x={Math.max(16 * unit, Math.min(width - 16 * unit, plot.x(top)))} y={plot.base - (plot.base - 15 * unit) - 5 * unit} textAnchor="middle">{count(most)}</text>}
-          {open >= 0 && <circle className="end" cx={plot.x(end)} cy={plot.points[end][1]} r={3 * unit} />}
-          {over !== null && plot.points[over] && <><path className="aim" d={`M${plot.x(over)} 0V${height}`} /><circle className="chosen" cx={plot.x(over)} cy={plot.points[over][1]} r={3.2 * unit} /></>}
-          <rect className="hit" width={width} height={height} />
-        </svg>
-      )}
-    </span>
   );
 }
 
@@ -225,7 +193,7 @@ function Together({ regions, place, onChoose }: { regions: Region[]; place: numb
   const flagged = useMemo(() => regions.map((r) => ({ r, alerts: r.cells.flatMap((c) => (c.alert && (at < 0 || c.d === shown) && (c.d !== "mpox" || c.place.ids[0] === r.id) ? [c.alert] : [])) })).filter((f) => f.alerts.length), [regions, at, shown]);
   const marks = useMemo(() => flagged.map(({ r, alerts }) => ({ id: r.id, grade: worstOf(alerts)!, name: r.name, note: worstOf(alerts) === "warning" ? undefined : list(alerts.filter((a) => a.grade !== "warning").map((a) => DISEASE[a.disease].name)) })), [flagged]);
   const chosen = useMemo(() => (place === null ? undefined : [place]), [place]);
-  const hover = useCallback((e: React.PointerEvent, id: number | null) => {
+  const hover = useCallback((e: Where, id: number | null) => {
     const r = id ? owner.get(id) : undefined;
     if (!r) return hide();
     show(e, <><TipRows title={`Região de ${r.name}`} rows={r.cells.map((c) => [DISEASE[c.d].name, c.place.chance === null ? "–" : percent(c.place.chance), c.alert ? GRADE[c.alert.grade].color : "#8f8f8f", onScale(c.place.chance ?? 0)])} even />{r.raised.length > 0 && <p>Em alerta: {list(r.raised.map((a) => DISEASE[a.disease].name))}</p>}</>);

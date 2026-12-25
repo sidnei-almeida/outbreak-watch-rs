@@ -32,6 +32,8 @@ export function usePopover<T extends HTMLElement>() {
   return { open, setOpen, box };
 }
 
+/** A pointer over something, moving or at rest. */
+export type Where = { clientX: number; clientY: number; currentTarget: unknown };
 /** Where a tip points: a mark from its top to its bottom, or beside a pointer or a column. `half` is half the width of the column. */
 type Tip = { x: number; half: number; from: number; to: number; beside: boolean; body: React.ReactNode };
 /** The part of a chart that a tip is about, in the pixels of the chart. */
@@ -44,7 +46,7 @@ function tipStore(): TipStore {
 }
 
 /** A small thing, like a month or a bar, has its tip right above it. On a large one, like a map, the tip stands beside the pointer, or beside the column under it. */
-function spotOf(e: { clientX: number; clientY: number; currentTarget: unknown }, mark?: Mark): Omit<Tip, "body"> {
+function spotOf(e: Where, mark?: Mark): Omit<Tip, "body"> {
   const r = e.currentTarget instanceof Element ? e.currentTarget.getBoundingClientRect() : null;
   const half = (mark?.wide ?? 0) / 2, x = r && mark ? r.left + mark.x + half : e.clientX;
   if (!r || r.height > 90) return { x, half, from: e.clientY, to: e.clientY, beside: true };
@@ -54,7 +56,7 @@ function spotOf(e: { clientX: number; clientY: number; currentTarget: unknown },
 /** What a mark says when it is pointed at. It lives outside the screen that uses it, so that moving the pointer draws only the tip again. */
 export function useTip() {
   const [store] = useState(tipStore);
-  const show = useCallback((e: { clientX: number; clientY: number; currentTarget: unknown }, body: React.ReactNode, mark?: Mark) => store.set({ ...spotOf(e, mark), body }), [store]);
+  const show = useCallback((e: Where, body: React.ReactNode, mark?: Mark) => store.set({ ...spotOf(e, mark), body }), [store]);
   const hide = useCallback(() => store.set(null), [store]);
   return { show, hide, tip: <Tooltip store={store} /> };
 }

@@ -1,18 +1,17 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { scaleLinear } from "d3-scale";
-import { addDays, change, count, monthName, shortDate } from "@/lib/format";
+import { addDays, addWeeks, change, count, daysBetween, monthName, shortDate, weeksBetween } from "@/lib/format";
 import { board, brief, column, topOf, whole, type Bar } from "@/lib/led";
-import { LEAST, LONG, monthsOf, turnsOf, usualFor, type Month } from "@/lib/months";
+import { LEAST, LONG, monthsOf, turnsOf, usualFor, type Month, type Turn } from "@/lib/months";
 import { C } from "@/lib/palette";
 import { band, DISEASE, heatBands, MOVE } from "@/lib/scales";
 import { placesOf, type AllScores, type Place } from "@/lib/situation";
-import type { Level, Snapshot } from "@/lib/types";
+import type { Course, Level, Snapshot } from "@/lib/types";
 import { placeFor } from "@/lib/local";
-import { smooth } from "@/lib/smooth";
 import { useWeekly } from "@/lib/useAsked";
-import { Lights, useGlide, worthOf } from "./charts";
+import { Lights, Trace, useGlide, weekTitle, worthOf } from "./charts";
 import { Arrow, Fact, Move, Ruler } from "./brand";
 import type { Focus } from "./Dashboard";
 import { Icon } from "./Icon";
@@ -85,7 +84,7 @@ export function History({ data, scores, focus, onFocus }: { data: Snapshot; scor
           {rare && mode === "places" ? <PlaceYears places={places} year={year} first={opened} onChoose={(id) => onFocus({ place: id })} /> : <Calendar months={months} usual={usual} mode={mode === "moved" ? mode : "cases"} firstYear={firstYear} />}
         </Panel>
         </>}
-        <Panel title={rare && place ? "Subidas e descidas no estado" : "Subidas e descidas"} className="turns-panel" note="Da mais nova para a mais antiga"><Turns months={months} /></Panel>
+        <Panel title={rare && place ? "Subidas e descidas no estado" : "Subidas e descidas"} className="turns-panel" note="Da mais nova para a mais antiga">{course && <Turns months={months} course={course} lastComplete={outlook.lastComplete} />}</Panel>
       </> : <p className="notice">{weekly.failed ? "Não consegui carregar o histórico. Escolha o local de novo." : "Carregando histórico"}</p>}
     </div>
   );
@@ -221,7 +220,7 @@ function Calendar({ months, usual, mode, firstYear }: { months: Month[]; usual: 
 }
 
 /** Each rise and each fall as one movement, the newest first. */
-function Turns({ months }: { months: Month[] }) {
+function Turns({ months, course, lastComplete }: { months: Month[]; course: Course; lastComplete: string }) {
   const turns = useMemo(() => turnsOf(months).reverse(), [months]);
   const peaks = useMemo(() => {
     // A year still going on has not shown its peak yet.
@@ -235,13 +234,13 @@ function Turns({ months }: { months: Month[] }) {
       <Scroll>
         <ul className="turns" onPointerLeave={hide}>
           {turns.map((t) => {
-            const times = t.up ? (t.from.cases ? t.to.cases / t.from.cases : null) : t.to.cases ? t.from.cases / t.to.cases : null, run = months.slice(months.indexOf(t.from), months.indexOf(t.to) + 1);
+            const times = t.up ? (t.from.cases ? t.to.cases / t.from.cases : null) : t.to.cases ? t.from.cases / t.to.cases : null;
             return (
               <li key={t.from.key} className={t.up ? "rises" : "falls"}>
                 <Arrow up={t.up} size={15} />
                 <div><b>{t.up ? "Subida" : "Descida"} de {t.months} {t.months === 1 ? "mês" : "meses"}{t.open && <em>{t.early ? "começando" : "em curso"}</em>}</b><small>{short(t.from.key)} a {short(t.to.key)}</small></div>
                 <div><b>{count(t.from.cases)} → {count(t.to.cases)}</b><small>{times === null ? (t.up ? "a partir de zero" : "até zero") : `${t.up ? "×" : "÷"}${times >= 10 ? count(times) : times.toFixed(1).replace(".", ",")}`}</small></div>
-                <Run months={run} up={t.up} onShow={show} onHide={hide} />
+                <Run course={course} turn={t} lastComplete={lastComplete} onShow={show} onHide={hide} />
               </li>
             );
           })}
@@ -254,35 +253,24 @@ function Turns({ months }: { months: Month[] }) {
   );
 }
 
-/** A movement as one thin line that lights up the way it went, from its first month to its last. */
-function Run({ months, up, onShow, onHide }: { months: Month[]; up: boolean; onShow: ReturnType<typeof useTip>["show"]; onHide: () => void }) {
-  const [box, { width, height, unit }] = useSize<HTMLDivElement>(), [over, setOver] = useState<number | null>(null), id = useId();
-  const plot = useMemo(() => {
-    if (width < 40 || height < 16) return null;
-    const most = Math.max(...months.map((m) => m.cases), 1), side = 5 * unit, base = height - 5 * unit, points = months.map((m, i): [number, number] => [side + (i / (months.length - 1)) * (width - 2 * side), base - (m.cases / most) * (base - side)]), line = smooth(points);
-    return { points, line, base, under: `${line}L${points[points.length - 1][0]} ${base}L${side} ${base}z` };
-  }, [months, width, height, unit]);
-  const end = months.length - 1, dot = 5 * unit;
-  return (
-    <div ref={box} className="run">
-      {plot && (
-        <svg width={width} height={height} aria-hidden onPointerLeave={() => { onHide(); setOver(null); }}
-          onPointerMove={(e) => { const i = Math.max(0, Math.min(end, Math.round((e.nativeEvent.offsetX / width) * end))); setOver(i); onShow(e, <TipRows title={long(months[i].key)} rows={[["Casos", count(months[i].cases)]]} />); }}>
-          <defs>
-            <linearGradient id={`${id}way`} gradientUnits="userSpaceOnUse" x1="0" x2={width} y1="0" y2="0"><stop offset="0" className={up ? "dim" : "bright"} /><stop offset="1" className={up ? "bright" : "dim"} /></linearGradient>
-            <pattern id={`${id}grain`} width={dot} height={dot} patternUnits="userSpaceOnUse"><circle cx={dot / 2} cy={dot / 2} r={0.75 * unit} fill="#fff" /></pattern>
-            <mask id={`${id}under`} maskUnits="userSpaceOnUse" x="0" y="0" width={width} height={height}><path d={plot.under} fill={`url(#${id}grain)`} /></mask>
-          </defs>
-          <rect className="grain" width={width} height={height} fill={`url(#${id}way)`} mask={`url(#${id}under)`} />
-          <path className="base" d={`M${plot.points[0][0]} ${plot.base}H${plot.points[end][0]}`} />
-          <path className="line" d={plot.line} stroke={`url(#${id}way)`} strokeWidth={1.8 * unit} />
-          <circle className="end" cx={plot.points[end][0]} cy={plot.points[end][1]} r={3.2 * unit} />
-          {over !== null && plot.points[over] && <><path className="aim" d={`M${plot.points[over][0]} ${plot.points[over][1]}V${plot.base}`} /><circle className="chosen" cx={plot.points[over][0]} cy={plot.points[over][1]} r={3.4 * unit} /></>}
-          <rect className="hit" width={width} height={height} />
-        </svg>
-      )}
-    </div>
-  );
+/** A movement week by week, bright between what came before it and what came after. */
+function Run({ course, turn, lastComplete, onShow, onHide }: { course: Course; turn: Turn; lastComplete: string; onShow: ReturnType<typeof useTip>["show"]; onHide: () => void }) {
+  const [over, setOver] = useState<number | null>(null), { first, cases } = course;
+  const { start, values, lit, open } = useMemo(() => {
+    const week = (day: string) => Math.floor(daysBetween(first, day) / 7), last = weeksBetween(first, lastComplete), [year, month] = turn.to.key.split("-").map(Number);
+    const from = week(`${turn.from.key}-01`), to = Math.min(last, week(addDays(`${month === 12 ? year + 1 : year}-${String((month % 12) + 1).padStart(2, "0")}-01`, -1))), aside = Math.max(6, Math.round((to - from) * 0.3));
+    // A larger wave next to it would flatten this one, so what came before and after stops where it goes past its peak.
+    const peak = Math.max(...cases.slice(from, to + 1));
+    let start = Math.max(0, from), end = to + 1;
+    while (start > 0 && from - start < aside && cases[start - 1] <= peak) start -= 1;
+    while (end < cases.length && end - to <= aside && (end > last || cases[end] <= peak)) end += 1;
+    return { start, values: cases.slice(start, end), lit: [from - start, to - start] as [number, number], open: last - start };
+  }, [first, cases, turn, lastComplete]);
+  const point = (e: React.PointerEvent<SVGElement>) => {
+    const box = e.currentTarget.getBoundingClientRect(), i = Math.max(0, Math.min(values.length - 1, Math.round(((e.clientX - box.left) / box.width) * (values.length - 1))));
+    setOver(i); onShow(e, <><TipRows title={weekTitle(addWeeks(first, start + i))} rows={[["Casos", count(values[i])]]} />{i > open && <p>Semana ainda incompleta</p>}</>, { x: (i / (values.length - 1)) * box.width, wide: 0 });
+  };
+  return <Trace className="run" values={values} lit={lit} open={open} over={over} up={turn.up} noun=" na semana" onPoint={point} onLeave={() => { onHide(); setOver(null); }} />;
 }
 
 /** What a macroregion counted, by year. */

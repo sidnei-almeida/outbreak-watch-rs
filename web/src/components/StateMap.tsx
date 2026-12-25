@@ -6,7 +6,7 @@ import { LABEL, Stage, WAYS, type Flag } from "@/lib/stage";
 import type { Level } from "@/lib/types";
 import { SHAPES } from "./Alerts";
 import { Icon } from "./Icon";
-import { useSize } from "./ui";
+import { useSize, type Where } from "./ui";
 
 type Props = {
   label: string;
@@ -24,7 +24,7 @@ type Props = {
   lit?: number | null;
   /** Nothing, when the click falls outside the state. */
   onSelect?: (id: number | null) => void;
-  onHover: (e: React.PointerEvent, id: number | null) => void;
+  onHover: (e: Where, id: number | null) => void;
   /** Room kept free above and below, and whether the reader can come closer. */
   top?: number; bottom?: number; zoom?: boolean;
   /** For a film: colours change at once, without a wave. */
@@ -61,13 +61,21 @@ export const StateMap = memo(function StateMap({ label, level, color, group, sel
     frame.addEventListener("wheel", wheel, { passive: false });
     return () => frame.removeEventListener("wheel", wheel);
   }, [zoom, box]);
-  const point = (e: React.PointerEvent, id: number | null) => { stage.current?.point(id === null || !onSelect ? [] : (kin?.(id) ?? [id])); box.current!.toggleAttribute("data-over", id !== null); onHover(e, id); };
+  // Where the pointer rests, and the place that was last under it.
+  const rests = useRef<Where | null>(null), under = useRef<number | null>(null);
+  const point = (e: Where, id: number | null) => { under.current = id; stage.current?.point(id === null || !onSelect ? [] : (kin?.(id) ?? [id])); box.current!.toggleAttribute("data-over", id !== null); onHover(e, id); };
+
+  // The map can slide under a pointer that does not move, and the tip has to name what is there now.
+  useEffect(() => {
+    stage.current!.moved = () => { const e = rests.current, id = e && !drag.current?.moved ? stage.current!.find(at(e)) : under.current; if (e && id !== under.current) point(e, id); };
+  });
 
   return (
     <div
       ref={box} className={`map ${onSelect ? "live" : ""} ${times > 1 ? "close" : ""}`} role="img" aria-label={label}
       onPointerDown={(e) => { pressed.current = stage.current?.find(at(e)) ?? null; if (times > 1) drag.current = { x: e.clientX, y: e.clientY, moved: false }; }}
       onPointerMove={(e) => {
+        rests.current = { clientX: e.clientX, clientY: e.clientY, currentTarget: e.currentTarget };
         const held = drag.current;
         if (held && e.buttons) {
           const dx = e.clientX - held.x, dy = e.clientY - held.y;
@@ -75,7 +83,7 @@ export const StateMap = memo(function StateMap({ label, level, color, group, sel
         }
         point(e, stage.current?.find(at(e)) ?? null);
       }}
-      onPointerLeave={(e) => { drag.current = null; point(e, null); }}
+      onPointerLeave={(e) => { drag.current = rests.current = null; point(e, null); }}
       onClick={() => { const moved = drag.current?.moved; drag.current = null; if (!moved) onSelect?.(pressed.current); }}
     >
       <svg ref={names} className="callouts" width={width} height={height} aria-hidden>

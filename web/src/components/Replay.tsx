@@ -10,7 +10,7 @@ import { StateMap } from "./StateMap";
 import { HeatRuler, Ruler } from "./brand";
 import { Icon } from "./Icon";
 import { Num } from "./Glyph";
-import { Panel, Segmented, Slider, TipRows, useTip } from "./ui";
+import { Panel, Segmented, Slider, TipRows, useTip, type Where } from "./ui";
 
 type Film = { ids: number[]; weeks: string[]; chance: Uint8Array; truth: Uint8Array };
 const HAPPENED = OVER, QUIET = "#3a3a3a", MAP = { top: 54, bottom: 44, quick: true };
@@ -68,7 +68,7 @@ function Screen({ film, data, scores, disease, place: chosen, onChoose }: { film
   const was = useCallback((id: number) => truth[at * size + place.get(id)!] === 1, [truth, at, size, place]);
   const saidColor = useCallback((id: number) => heat(said(id)), [said]);
   const wasColor = useCallback((id: number) => (was(id) ? HAPPENED : QUIET), [was]);
-  const hover = useCallback((e: React.PointerEvent, id: number | null) => {
+  const hover = useCallback((e: Where, id: number | null) => {
     if (!id) return hide();
     show(e, <TipRows title={names.get(id)!} rows={[["Chance prevista", percent(said(id)), saidColor(id)], ["Nas 4 semanas seguintes", was(id) ? had : none, wasColor(id)]]} />);
   }, [names, said, was, saidColor, wasColor, show, hide, had, none]);

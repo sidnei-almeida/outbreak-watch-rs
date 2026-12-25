@@ -83,6 +83,9 @@ export class Stage {
   private lifts = new Map<string, Lift>(); private chosen: number[] = []; private over: number[] = [];
   private frame = 0; private timer = 0; private last = 0; private seen = true; private watch: IntersectionObserver;
 
+  /** Called while the map moves, because what lies under a pointer at rest changes too. */
+  moved: (() => void) | null = null;
+
   constructor(private host: HTMLElement, private names: SVGSVGElement, private told: (times: number) => void) {
     host.prepend(this.canvas);
     this.canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.rest(); this.card = null; });
@@ -236,7 +239,7 @@ export class Stage {
     if (cam !== goal) {
       const t = 1 - Math.exp(-step / this.lag); this.mid = toward(this.mid, goal, t); this.cam = toward(cam, this.mid, t);
       if (Math.abs(this.cam.scale / goal.scale - 1) < 2e-4 && Math.hypot(this.cam.x - goal.x, this.cam.y - goal.y) < 0.12) this.cam = this.mid = goal;
-      busy = true; this.follow();
+      busy = true; this.follow(); this.moved?.();
     }
     if (fade.on) {
       const time = now - fade.began; fade.on = false;

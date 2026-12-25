@@ -1,17 +1,18 @@
 "use client";
 
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { scaleLinear, scaleLog, scaleSqrt } from "d3-scale";
 import { addWeeks, count, epiWeek, longDate, monthName, seasonOf, weeksBetween } from "@/lib/format";
 import { bars, board, brief, column, topOf, whole, type Bar, type Board } from "@/lib/led";
 import { C } from "@/lib/palette";
 import { monthsOf } from "@/lib/months";
 import { band, heatBands, REASONS } from "@/lib/scales";
+import { smooth } from "@/lib/smooth";
 import type { Outlook, Reasons } from "@/lib/types";
 import { digits, Num } from "./Glyph";
 import { TipRows, useSize, useTip } from "./ui";
 
-const weekTitle = (sunday: string) => `Semana ${epiWeek(sunday).week}, ${longDate(sunday)}`;
+export const weekTitle = (sunday: string) => `Semana ${epiWeek(sunday).week}, ${longDate(sunday)}`;
 
 /** A tiny run of weeks. The last one is still filling up, so it is fainter, unless they are all `whole`. */
 export function Spark({ values, width = 78, height = 18, whole = false }: { values: number[]; width?: number; height?: number; whole?: boolean }) {
@@ -74,6 +75,40 @@ export function useGlide(goal: number[] | null): number[] | null {
     return () => cancelAnimationFrame(frame);
   }, [goal]);
   return goal && now.length === goal.length ? now : null;
+}
+
+/** Weeks as one thin line over a fine grain, with its peak in numbers. The part between the two weeks of `lit` is bright, and red when it goes up. What comes after `open`, the last complete week, is still filling up. */
+export function Trace({ values, lit: [from, to], open, over, up, noun = "", className = "", onPoint, onLeave }: {
+  values: number[]; lit: [number, number]; open: number; over: number | null; up: boolean; /** After the number of the peak. */ noun?: string; className?: string; onPoint: (e: React.PointerEvent<SVGElement>) => void; onLeave?: () => void;
+}) {
+  const [box, { width, height, unit }] = useSize<HTMLSpanElement>(), id = useId(), last = values.length - 1;
+  const most = Math.max(...values), top = most > 0 ? values.indexOf(most) : -1, goal = useMemo(() => { const peak = Math.max(...values, 1); return values.map((n) => n / peak); }, [values]), now = useGlide(goal);
+  const plot = useMemo(() => {
+    if (width < 60 || height < 24 || !now || now.length < 2) return null;
+    const base = height - 4 * unit, tall = base - 15 * unit, x = (i: number) => 3 * unit + (i / (now.length - 1)) * (width - 6 * unit), points = now.map((n, i): [number, number] => [x(i), base - n * tall]), line = smooth(points);
+    return { x, base, points, line, under: `${line}L${x(now.length - 1)} ${base}L${x(0)} ${base}z` };
+  }, [now, width, height, unit]);
+  // A file can be so late that its last week comes before the first one here.
+  const inside = (i: number) => Math.max(0, Math.min(i, last)), start = inside(from), end = inside(to), fresh = Math.max(end, inside(open)), dot = 5 * unit, label = `${count(most)}${noun}`, half = Math.max(16, label.length * 2.9) * unit;
+  const parts: [string, number, number][] = plot ? [["old", 0, plot.x(start)], ["lit", plot.x(start), plot.x(end)], ["past", plot.x(end), plot.x(fresh)], ["open", plot.x(fresh), width]] : [];
+  return (
+    <span ref={box} className={`chart strip ${up ? "rises" : ""} ${className}`}>
+      {plot && (
+        <svg width={width} height={height} aria-hidden onPointerMove={onPoint} onPointerLeave={onLeave}>
+          <defs>
+            <pattern id={`${id}grain`} width={dot} height={dot} patternUnits="userSpaceOnUse"><circle cx={dot / 2} cy={dot / 2} r={0.75 * unit} fill="#fff" /></pattern>
+            {parts.map(([name, a, b]) => <clipPath key={name} id={`${id}${name}`}><rect x={a} y={-10} width={Math.max(0, b - a)} height={height + 20} /></clipPath>)}
+          </defs>
+          <path className="grain" d={plot.under} fill={`url(#${id}grain)`} /><path className="base" d={`M${plot.x(0)} ${plot.base}H${plot.x(last)}`} />
+          {parts.map(([name, a, b]) => b > a && <path key={name} className={`trace ${name}`} d={plot.line} clipPath={`url(#${id}${name})`} strokeWidth={(name === "lit" ? 2.2 : 1.6) * unit} />)}
+          {top >= 0 && <text className="peak" x={Math.max(half, Math.min(width - half, plot.x(top)))} y={10 * unit} textAnchor="middle">{label}</text>}
+          {to >= 0 && <circle className="end" cx={plot.x(end)} cy={plot.points[end][1]} r={3 * unit} />}
+          {over !== null && plot.points[over] && <><path className="aim" d={`M${plot.x(over)} 0V${height}`} /><circle className="chosen" cx={plot.x(over)} cy={plot.points[over][1]} r={3.2 * unit} /></>}
+          <rect className="hit" width={width} height={height} />
+        </svg>
+      )}
+    </span>
+  );
 }
 
 /** What a row of lights is worth, in words. */
