@@ -3,7 +3,7 @@
 import { useId, useMemo, useState } from "react";
 import { scaleLinear } from "d3-scale";
 import { addDays, change, count, monthName, shortDate } from "@/lib/format";
-import { board, brief, column, whole, type Bar } from "@/lib/led";
+import { board, brief, column, topOf, whole, type Bar } from "@/lib/led";
 import { LEAST, monthsOf, turnsOf, usualFor, type Month } from "@/lib/months";
 import { C } from "@/lib/palette";
 import { band, DISEASE, heatBands, MOVE } from "@/lib/scales";
@@ -120,7 +120,7 @@ function MonthBars({ months, usual, since, label }: { months: Month[]; usual: Us
     const left = whole(54 * unit), right = 6 * unit, free = width - left - right, apart = Math.min(26 * unit, (free / shown.length) * 0.55), step = (free - apart * (blocks.length - 1)) / shown.length;
     if (free <= 0 || height < 90 * unit) return null;
     const letters = step > 12 * unit, base = whole(height - (letters ? 45 : 27) * unit), most = Math.max(...shown.map((s) => Math.max(s.cases, usual.get(s.key) ?? 0)), 4);
-    const panel = board(most, base, base - 32 * unit, 7 * unit, 34 * unit), first = yearOf(shown[0].key), at = (i: number) => left + i * step + (yearOf(shown[i].key) - first) * apart, size = column(step, panel);
+    const panel = board(most, base, base - 32 * unit, 7.4 * unit), first = yearOf(shown[0].key), at = (i: number) => left + i * step + (yearOf(shown[i].key) - first) * apart, size = column(step, panel);
     return { blocks, left, right, step, letters, most, panel, ...size, xs: shown.map((_, i) => whole(at(i) + (step - size.wide) / 2)), goal: shown.map((s) => s.cases) };
   }, [shown, usual, width, height, unit]);
   const now = useGlide(plot && plot.goal);
@@ -159,7 +159,7 @@ function MonthBars({ months, usual, since, label }: { months: Month[]; usual: Us
             );
           })}
           {plot.letters && shown.map((s, i) => <text key={s.key} className={over === i ? "letter over" : "letter"} x={centre(i)} y={plot.panel.base + 14 * unit} textAnchor="middle">{plot.step > 26 * unit ? monthName(monthOf(s.key)) : monthName(monthOf(s.key))[0]}</text>)}
-          {scaleLinear([0, plot.most], [0, 1]).ticks(4).filter((t) => t > 0 && Number.isInteger(t)).map((t) => <text key={t} x={plot.left - 6 * unit} y={plot.panel.y(t)} dy="0.6em" textAnchor="end">{brief(t)}</text>)}
+          {scaleLinear([0, topOf(plot.panel)], [0, 1]).ticks(4).filter((t) => t > 0 && Number.isInteger(t)).map((t) => <text key={t} x={plot.left - 6 * unit} y={plot.panel.y(t)} dy="0.6em" textAnchor="end">{brief(t)}</text>)}
           {peaks.map((i) => <text key={shown[i].key} className="peak" x={Math.max(plot.left + 14 * unit, Math.min(width - 22 * unit, centre(i)))} y={plot.panel.base - plot.panel.lit(shown[i].cases) * plot.panel.pitch - 5 * unit} textAnchor="middle">{count(shown[i].cases)}</text>)}
           <text className="worth" x={width - plot.right} y={10 * unit} textAnchor="end">{worthOf(plot.panel, ["caso", "casos"])}</text>
           <rect className="hit" x={plot.left} y={0} width={Math.max(0, width - plot.left)} height={height} />

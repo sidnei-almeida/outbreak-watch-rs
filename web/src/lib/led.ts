@@ -14,13 +14,16 @@ export function whole(size: number): number {
 
 export type Board = { worth: number; /** From one light to the next one up. */ pitch: number; /** The dark between them. */ gap: number; rows: number; base: number; y: (n: number) => number; /** How many lights a count turns on. A single case still has one. */ lit: (n: number) => number };
 
-/** The lights of a panel `tall` pixels high for counts up to `most`. They are about `light` high, or up to `large` when each one is a single case. */
-export function board(most: number, base: number, tall: number, light: number, large = light): Board {
-  const least = Math.max(whole(light), whole(2)), worth = WORTH.find((w) => most / w <= Math.floor(tall / least)) ?? WORTH.at(-1)!;
-  const pitch = Math.max(least, whole(Math.min(worth > 1 ? light * 1.3 : large, tall / Math.max(1, most / worth))));
-  const rows = Math.max(1, Math.floor(tall / pitch + 1e-6));
+/** With fewer cases than this, the columns stay low, so that two cases do not look like an epidemic. */
+const FEW = 5;
+/** The lights of a panel `tall` pixels high for counts up to `most`. The grid is the same for every place, large or small: only what a row is worth changes, down to a part of a case. */
+export function board(most: number, base: number, tall: number, light: number): Board {
+  const pitch = Math.max(whole(light), whole(2)), rows = Math.max(1, Math.floor(tall / pitch + 1e-6)), each = Math.floor(rows / Math.max(most, FEW));
+  const worth = each > 1 ? 1 / each : (WORTH.find((w) => most / w <= rows) ?? WORTH.at(-1)!);
   return { worth, pitch, gap: Math.max(whole(1), whole(pitch * 0.24)), rows, base, y: (n) => base - (n / worth) * pitch, lit: (n) => (n > 0 ? Math.min(rows, Math.max(1, Math.round(n / worth))) : 0) };
 }
+/** The most that fits in a panel, for the numbers on its side. */
+export const topOf = ({ rows, worth }: Board) => rows * worth;
 
 export type Bar = { x: number; from: number; to: number };
 /** Columns of lights as one shape, from one light to another. */

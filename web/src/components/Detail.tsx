@@ -24,9 +24,8 @@ export function Detail({ disease, level, place, outlook, alert, lead, onClear, o
   // Only dengue has a forecast smaller than a region.
   const lent = level === "municipality" && disease !== "dengue";
   // Few cases need few rows of dots. What the chart leaves goes to the months.
-  const most = Math.max(1, ...(course?.cases.slice(-Number(range)) ?? []));
   return (
-    <section className={`panel detail ${alert?.grade ?? ""}`} style={{ "--most": most } as React.CSSProperties} aria-label="Local selecionado"><Scroll>
+    <section className={`panel detail ${alert?.grade ?? ""}`} aria-label="Local selecionado"><Scroll>
       <header className="who">
         <div>{lead && <span className="lead">{lead}</span>}<h2>{place.name}</h2><p>{level === "region" && !rare && "Região de saúde "}{place.within}, {count(place.people)} hab.</p></div>
         <div className="acts">

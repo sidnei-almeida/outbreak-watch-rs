@@ -3,7 +3,7 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { scaleLinear, scaleLog, scaleSqrt } from "d3-scale";
 import { addWeeks, count, epiWeek, longDate, monthName, seasonOf, weeksBetween } from "@/lib/format";
-import { bars, board, brief, column, next, whole, type Bar, type Board } from "@/lib/led";
+import { bars, board, brief, column, next, topOf, whole, type Bar, type Board } from "@/lib/led";
 import { C } from "@/lib/palette";
 import { monthsOf } from "@/lib/months";
 import { band, heatBands, REASONS, VIRUS } from "@/lib/scales";
@@ -77,7 +77,7 @@ export function useGlide(goal: number[] | null): number[] | null {
 }
 
 /** What a row of lights is worth, in words. */
-export const worthOf = ({ worth }: Board, [one, many]: [string, string]) => `1 linha = ${count(worth)} ${worth === 1 ? one : many}`;
+export const worthOf = ({ worth }: Board, [one, many]: [string, string]) => (worth < 1 ? `${Math.round(1 / worth)} linhas = 1 ${one}` : `1 linha = ${count(worth)} ${worth === 1 ? one : many}`);
 
 /** A panel of lights. The ones that are off are there too, and each layer turns some of them on. The dark between the lights is drawn once, over everything. */
 export function Lights({ panel, xs, wide, across, layers, over }: { panel: Board; xs: number[]; wide: number; across: number; layers: { name: string; bars: Bar[] }[]; over?: number | null }) {
@@ -117,11 +117,11 @@ export function Columns({ first, values, name, weeks, complete, label, extra, no
 }) {
   const [box, { width, height, unit }] = useSize<HTMLDivElement>();
   const { show, hide, tip } = useTip(), [over, setOver] = useState<number | null>(null);
-  const length = values.length, open = complete ? weeksBetween(first, complete) : length, left = whole(34 * unit), right = 4 * unit, room = width - left - right;
+  const length = values.length, open = complete ? weeksBetween(first, complete) : length, left = whole((Math.max(...values) >= 1000 ? 48 : 34) * unit), right = 4 * unit, room = width - left - right;
   const plot = useMemo(() => {
     if (room <= 0 || height <= 40 * unit) return null;
     const cut = groups(length, weeks, room, 3 * unit), goal = cut.starts.map((s) => sumOf(values, cut.from, s, cut.group)), most = Math.max(...goal, 1), base = whole(height - 20 * unit);
-    const panel = board(most, base, base - 15 * unit, 4 * unit, 15 * unit), step = room / cut.columns;
+    const panel = board(most, base, base - 15 * unit, 4.4 * unit), step = room / cut.columns;
     return { ...cut, goal, most, panel, step, ...column(step, panel), xs: goal.map((_, c) => whole(left + c * step)), top: goal.indexOf(most) };
   }, [values, length, weeks, room, height, unit, left]);
   const now = useGlide(plot && plot.goal);
@@ -143,7 +143,7 @@ export function Columns({ first, values, name, weeks, complete, label, extra, no
             show(e, <><TipRows title={plot.group > 1 ? `${plot.group} semanas, ${longDate(addWeeks(first, start))}` : weekTitle(addWeeks(first, start))} rows={[[name, count(plot.goal[c])], ...(plot.group === 1 ? (extra?.(start) ?? []) : [])]} />{last > open && <p>Semana ainda incompleta</p>}</>);
           }}>
           <Lights {...plot} layers={layers} over={over} />
-          {scaleLinear([0, plot.most], [0, 1]).ticks(3).filter((t) => t > 0 && Number.isInteger(t) && t < plot.most * 1.02).map((t) => <text key={t} x={left - 7 * unit} y={plot.panel.y(t)} dy="0.6em" textAnchor="end">{brief(t)}</text>)}
+          {scaleLinear([0, topOf(plot.panel)], [0, 1]).ticks(3).filter((t) => t > 0 && Number.isInteger(t)).map((t) => <text key={t} x={left - 7 * unit} y={plot.panel.y(t)} dy="0.6em" textAnchor="end">{brief(t)}</text>)}
           {plot.goal[plot.top] > 0 && <text className="peak" x={Math.max(left + 12 * unit, Math.min(width - 14 * unit, plot.xs[plot.top] + plot.wide / 2))} y={plot.panel.base - plot.panel.lit(plot.most) * plot.panel.pitch - 4 * unit} textAnchor="middle">{count(plot.most)}</text>}
           {dates(first, plot.from, length, width).map((t) => ({ ...t, x: left + ((t.at - plot.starts[0]) / plot.group) * plot.step })).filter((t) => t.x < clear).map((t) => <text key={t.at} className="tick" x={t.x} y={height - 5}>{t.year}</text>)}
           <text className="worth" x={width - right} y={height - 5} textAnchor="end">{caption}</text>
