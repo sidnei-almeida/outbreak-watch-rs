@@ -30,8 +30,6 @@ export type Snapshot = {
     byVirus: Record<Virus, number[]>;
     deaths: number[];
     intensive: number[];
-    /** By region, in the last four complete weeks and the four before. */
-    regions: { id: number; cases: number; before: number; intensive: number; deaths: number }[];
     lastComplete: string;
   };
   diseases: Record<Disease, Outlook>;

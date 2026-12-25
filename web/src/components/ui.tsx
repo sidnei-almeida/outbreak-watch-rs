@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Num } from "./Glyph";
 
 /** The size of an element, so that charts are drawn in real pixels and their text never stretches. `unit` is the size of the text around it. */
 export function useSize<T extends HTMLElement>(): [React.RefObject<T | null>, { width: number; height: number; unit: number }] {
@@ -31,43 +32,69 @@ export function usePopover<T extends HTMLElement>() {
   return { open, setOpen, box };
 }
 
-type Tip = { x: number; y: number; body: React.ReactNode } | null;
-
-type TipStore = { get: () => Tip; set: (tip: Tip) => void; listen: (hear: () => void) => () => void };
+/** Where a tip points: a mark from its top to its bottom, or beside a pointer. */
+type Tip = { x: number; from: number; to: number; beside: boolean; body: React.ReactNode };
+type TipStore = { get: () => Tip | null; set: (tip: Tip | null) => void; listen: (hear: () => void) => () => void };
 function tipStore(): TipStore {
-  let now: Tip = null;
+  let now: Tip | null = null;
   const all = new Set<() => void>();
   return { get: () => now, set: (tip) => { if (tip !== now) { now = tip; all.forEach((hear) => hear()); } }, listen: (hear) => { all.add(hear); return () => { all.delete(hear); }; } };
 }
 
-/** What shows beside the pointer. It lives outside the screen that uses it, so that moving the pointer draws only the tip again. */
+/** A small thing, like a month or a bar, has its tip right above it. On a large one, like a map, the tip stands beside the pointer. */
+function spotOf(e: { clientX: number; clientY: number; currentTarget: unknown }): Omit<Tip, "body"> {
+  const r = e.currentTarget instanceof Element ? e.currentTarget.getBoundingClientRect() : null;
+  if (!r || r.height > 90) return { x: e.clientX, from: e.clientY, to: e.clientY, beside: true };
+  return { x: r.width > 130 ? e.clientX : r.left + r.width / 2, from: r.top, to: r.bottom, beside: false };
+}
+
+/** What a mark says when it is pointed at. It lives outside the screen that uses it, so that moving the pointer draws only the tip again. */
 export function useTip() {
   const [store] = useState(tipStore);
-  const show = useCallback((e: { clientX: number; clientY: number }, body: React.ReactNode) => store.set({ x: e.clientX, y: e.clientY, body }), [store]);
+  const show = useCallback((e: { clientX: number; clientY: number; currentTarget: unknown }, body: React.ReactNode) => store.set({ ...spotOf(e), body }), [store]);
   const hide = useCallback(() => store.set(null), [store]);
   return { show, hide, tip: <Tooltip store={store} /> };
 }
 
+const GAP = 10, EDGE = 8, within = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
 function Tooltip({ store }: { store: TipStore }) {
-  const tip = useSyncExternalStore(store.listen, store.get, () => null);
+  const tip = useSyncExternalStore(store.listen, store.get, () => null), ref = useRef<HTMLDivElement>(null);
+  // Its size depends on what it says, so it is put in place after it is drawn and before it is seen. The tail stays on the mark.
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box || !tip) return;
+    const wide = box.offsetWidth, tall = box.offsetHeight, { innerWidth: w, innerHeight: h } = window;
+    let left: number, top: number, way: string;
+    if (tip.beside) {
+      const right = tip.x + GAP * 2 + wide < w - EDGE;
+      way = right ? "right" : "left"; left = right ? tip.x + GAP * 1.6 : tip.x - GAP * 1.6 - wide; top = within(tip.from - tall / 2, EDGE, h - tall - EDGE);
+    } else {
+      const above = tip.from - GAP - tall > EDGE;
+      way = above ? "above" : "below"; left = within(tip.x - wide / 2, EDGE, w - wide - EDGE); top = above ? tip.from - GAP - tall : tip.to + GAP;
+    }
+    box.dataset.way = way; box.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    box.style.setProperty("--at", `${tip.beside ? within(tip.from - top, 14, tall - 14) : within(tip.x - left, 14, wide - 14)}px`);
+  }, [tip]);
   if (!tip) return null;
-  const { x, y, body } = tip, right = x > window.innerWidth - 260, low = y > window.innerHeight - 200;
-  return (
-    <div className="tip" role="status" style={{ transform: `translate(${x}px, ${y}px) translate(${right ? "calc(-100% - 14px)" : "14px"}, ${low ? "calc(-100% - 10px)" : "14px"})` }}>
-      {body}
-    </div>
-  );
+  return <div ref={ref} className="tip" role="status">{tip.body}<svg className="tail" width="14" height="8" viewBox="0 0 14 8" aria-hidden><path d="M0 0v1h2v2h2v2h2v2h2v-2h2v-2h2v-2h2V0z" /><path d="M.5 1.5h2v2h2v2h2v2h1v-2h2v-2h2v-2h2" /></svg></div>;
 }
 
-export function TipRows({ title, rows }: { title: string; rows: [string, string, string?][] }) {
+/** A line of a tip: what it is, how much, and for some a colour and a level from 0 to 1. */
+export type TipRow = [name: string, value: string, color?: string, part?: number];
+/** The first line is the answer, in large lights, unless they all weigh the same. */
+export function TipRows({ title, rows, even }: { title: string; rows: TipRow[]; even?: boolean }) {
+  const [main, ...rest] = rows, list = even ? rows : rest;
   return (
     <>
       <strong>{title}</strong>
-      <dl>
-        {rows.map(([name, value, color]) => (
-          <div key={name}><dt>{color && <i style={{ background: color }} />}{name}</dt><dd>{value}</dd></div>
-        ))}
-      </dl>
+      {!even && <p className="main"><Num>{main[1]}</Num><span>{main[2] && <i style={{ background: main[2] }} />}{main[0]}</span></p>}
+      {list.length > 0 && (
+        <dl>
+          {list.map(([name, value, color, part]) => (
+            <div key={name}><dt>{color && part === undefined && <i style={{ background: color }} />}{name}</dt>{part !== undefined && <span className="gauge" style={{ "--steps": 14, "--part": `${(Math.max(1, Math.round(part * 14)) / 14) * 100}%`, "--lit": color } as React.CSSProperties} />}<dd>{value}</dd></div>
+          ))}
+        </dl>
+      )}
     </>
   );
 }

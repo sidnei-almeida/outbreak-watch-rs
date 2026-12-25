@@ -1,5 +1,6 @@
 import { addDays } from "./format";
 
+export const LONG = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 /** `whole` is false for the month that is still going on, or that the records have not covered yet. */
 export type Month = { key: string; cases: number; whole: boolean };
 

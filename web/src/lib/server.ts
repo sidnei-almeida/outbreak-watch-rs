@@ -38,16 +38,13 @@ function courseOf(rows: Record<string, unknown>[], disease: Disease, last: strin
 
 export async function readSnapshot(): Promise<Snapshot> {
   const sql = database();
-  const [forecasts, places, state, breathing, breathingRegions, mpox, load, weekly, mpoxWeekly, tallies, ends, others] = await sql.transaction([
+  const [forecasts, places, state, breathing, mpox, load, weekly, mpoxWeekly, tallies, ends, others] = await sql.transaction([
     sql`select level, id, last_week::text as week, chance, from_own_cases, from_surroundings, from_season, from_history, from_place
         from forecasts where last_week = (select max(last_week) from forecasts)`,
     sql`select id, name, region_id, region, macroregion, altitude, population from municipalities order by id`,
     sql`select max(week)::text as week from dengue_weekly where probable > 0`,
     sql`select week::text, virus, sum(cases)::int as cases, sum(deaths)::int as deaths, sum(intensive_care)::int as intensive
         from respiratory_weekly where week >= ${FIRST_RESPIRATORY}::date group by week, virus`,
-    sql`select region_id, week::text, sum(cases)::int as cases, sum(deaths)::int as deaths, sum(intensive_care)::int as intensive
-        from respiratory_weekly join municipalities on id = municipality
-        where week > (select max(week) from respiratory_weekly) - 90 group by region_id, week`,
     sql`select macroregion, year, confirmed from mpox_yearly`,
     sql`select loaded_at::text from loads order by id desc limit 1`,
     sql`select disease, week::text, sum(cases)::int as cases, sum(deaths)::int as deaths from disease_weekly
@@ -106,7 +103,6 @@ export async function readSnapshot(): Promise<Snapshot> {
         .map((t) => [t.municipality, [t.now, t.before, t.year, t.year_before, t.deaths].map((n) => n ?? 0) as Tally])),
     };
   };
-  const ago = (week: string) => weeksBetween(week, lastComplete);
 
   return {
     lastWeek, loadedAt: load[0]?.loaded_at, municipalities, regions,
@@ -118,14 +114,6 @@ export async function readSnapshot(): Promise<Snapshot> {
       ])) as Record<Virus, number[]>,
       deaths: fill(breathing, FIRST_RESPIRATORY, breaths, (r) => r.week, (r) => r.deaths),
       intensive: fill(breathing, FIRST_RESPIRATORY, breaths, (r) => r.week, (r) => r.intensive),
-      regions: [...members.keys()].map((id) => {
-        const mine = breathingRegions.filter((r) => r.region_id === id);
-        const last = mine.filter((r) => ago(r.week) >= 0 && ago(r.week) < 4);
-        return {
-          id, cases: sum(last.map((r) => r.cases)), deaths: sum(last.map((r) => r.deaths)), intensive: sum(last.map((r) => r.intensive)),
-          before: sum(mine.filter((r) => ago(r.week) >= 4 && ago(r.week) < 8).map((r) => r.cases)),
-        };
-      }),
     },
     diseases: Object.fromEntries(DISEASES.map((d) => [d, outlook(d)])) as Snapshot["diseases"],
     mpox: [...new Set(places.map((p) => p.macroregion as string))].sort().map((macroregion) => ({

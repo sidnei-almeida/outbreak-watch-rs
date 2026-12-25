@@ -3,11 +3,11 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { scaleLinear, scaleLog, scaleSqrt } from "d3-scale";
 import { addWeeks, count, epiWeek, longDate, monthName, seasonOf, weeksBetween } from "@/lib/format";
-import { bars, board, brief, column, next, topOf, whole, type Bar, type Board } from "@/lib/led";
+import { bars, board, brief, column, topOf, whole, type Bar, type Board } from "@/lib/led";
 import { C } from "@/lib/palette";
 import { monthsOf } from "@/lib/months";
-import { band, heatBands, REASONS, VIRUS } from "@/lib/scales";
-import type { Outlook, Reasons, Virus } from "@/lib/types";
+import { band, heatBands, REASONS } from "@/lib/scales";
+import type { Outlook, Reasons } from "@/lib/types";
 import { digits, Num } from "./Glyph";
 import { TipRows, useSize, useTip } from "./ui";
 
@@ -105,7 +105,7 @@ function groups(length: number, weeks: number, room: number, least: number) {
 }
 const sumOf = (values: number[], from: number, start: number, group: number) => { let n = 0; for (let i = Math.max(from, start); i < start + group; i++) n += values[i] ?? 0; return n; };
 /** Months for up to a year or so, and years for more. */
-function dates(first: string, from: number, length: number, room: number) {
+export function dates(first: string, from: number, length: number, room: number) {
   return length - from > 60 ? yearTicks(first, from, length, room / 60)
     : Array.from({ length: length - from }, (_, i) => from + i).filter((i) => i > from && addWeeks(first, i).slice(5, 7) !== addWeeks(first, i - 1).slice(5, 7))
         .map((i) => ({ at: i, year: monthName(Number(addWeeks(first, i).slice(5, 7)) - 1) })).filter((_, i) => i % (room < 420 ? 2 : 1) === 0);
@@ -147,62 +147,6 @@ export function Columns({ first, values, name, weeks, complete, label, extra, no
           {plot.goal[plot.top] > 0 && <text className="peak" x={Math.max(left + 12 * unit, Math.min(width - 14 * unit, plot.xs[plot.top] + plot.wide / 2))} y={plot.panel.base - plot.panel.lit(plot.most) * plot.panel.pitch - 4 * unit} textAnchor="middle">{count(plot.most)}</text>}
           {dates(first, plot.from, length, width).map((t) => ({ ...t, x: left + ((t.at - plot.starts[0]) / plot.group) * plot.step })).filter((t) => t.x < clear).map((t) => <text key={t.at} className="tick" x={t.x} y={height - 5}>{t.year}</text>)}
           <text className="worth" x={width - right} y={height - 5} textAnchor="end">{caption}</text>
-          <rect className="hit" x={left} y={0} width={room} height={height} />
-        </svg>
-      )}
-      {tip}
-    </div>
-  );
-}
-
-type Lane = { name: string; values: number[]; /** Nobody could tell what these were. */ unknown?: boolean };
-/** Several counts over the same weeks, each on its own floor. A row of lights is worth the same in all of them, so a taller lane is a larger count. */
-export function Lanes({ first, lanes, weeks, complete, label, extra }: { first: string; lanes: Lane[]; weeks: number; complete: string; label: string; extra?: (index: number) => [string, string][] }) {
-  const [box, { width, height, unit }] = useSize<HTMLDivElement>();
-  const { show, hide, tip } = useTip(), [over, setOver] = useState<number | null>(null);
-  const length = lanes[0].values.length, open = weeksBetween(first, complete), beside = width > 620 * unit, left = whole((beside ? 128 : 4) * unit), room = width - left - 4 * unit;
-  const plot = useMemo(() => {
-    if (room <= 0 || height <= 100 * unit) return null;
-    const cut = groups(length, weeks, room, 3.4 * unit), sums = lanes.map((l) => cut.starts.map((s) => sumOf(l.values, cut.from, s, cut.group))), tops = sums.map((s) => Math.max(...s, 1)), head = (beside ? 17 : 28) * unit, foot = 20 * unit;
-    const tall = height - foot - head * lanes.length, light = 4.4 * unit, least = 4, all = tops.reduce((a, b) => a + b, 0);
-    // With no room for the least of each lane, no worth would ever fit.
-    if (tall < least * lanes.length * whole(light)) return null;
-    // The least a row can be worth with every lane still fitting, and then the lights as large as they go.
-    const size = board(all, 0, tall, light), rowsAt = (worth: number) => tops.map((n) => Math.max(least, Math.ceil(n / worth)));
-    let worth = size.worth;
-    while (rowsAt(worth).reduce((a, b) => a + b, 0) * whole(light) > tall) worth = next(worth);
-    const rows = rowsAt(worth), pitch = whole(Math.min(light * 1.5, tall / rows.reduce((a, b) => a + b, 0))), step = room / cut.columns;
-    let floor = 0;
-    const panels = rows.map((n): Board => { floor += head + n * pitch; const base = whole(floor); return { ...size, worth, pitch, rows: n, base, y: (v) => base - (v / worth) * pitch, lit: (v) => (v > 0 ? Math.min(n, Math.max(1, Math.round(v / worth))) : 0) }; });
-    return { ...cut, sums, goal: sums.flat(), tops, panels, step, ...column(step, panels[0]), xs: cut.starts.map((_, c) => whole(left + c * step)) };
-  }, [lanes, length, weeks, room, height, unit, left, beside]);
-  const now = useGlide(plot && plot.goal);
-  const caption = plot ? `${plot.group > 1 ? `${plot.group} semanas por coluna, ` : ""}${worthOf(plot.panels[0], ["caso", "casos"])}` : "", clear = width - caption.length * 5.9 * unit - 30 * unit;
-  return (
-    <div ref={box} className="chart lanes">
-      {plot && (
-        <svg width={width} height={height} role="img" aria-label={label} onPointerLeave={() => { hide(); setOver(null); }}
-          onPointerMove={(e) => {
-            const c = Math.floor((e.nativeEvent.offsetX - left) / plot.step);
-            if (c < 0 || c >= plot.columns) { hide(); return setOver(null); }
-            const start = Math.max(plot.from, plot.starts[c]), rows = lanes.map((l, n): [string, string] => [l.name, count(plot.sums[n][c])]);
-            setOver(c);
-            show(e, <><TipRows title={plot.group > 1 ? `${plot.group} semanas, ${longDate(addWeeks(first, start))}` : weekTitle(addWeeks(first, start))} rows={[...rows, ["Total", count(plot.sums.reduce((n, s) => n + s[c], 0))], ...(plot.group === 1 ? (extra?.(start) ?? []) : [])]} />{plot.starts[c] + plot.group - 1 > open && <p>Semana ainda incompleta</p>}</>);
-          }}>
-          {lanes.map((lane, n) => {
-            const panel = plot.panels[n], mine = now?.slice(n * plot.columns, (n + 1) * plot.columns) ?? [], bar = (keep: (start: number) => boolean) => mine.flatMap((v, c) => (keep(plot.starts[c]) ? [{ x: plot.xs[c], from: 0, to: panel.lit(v) }] : []));
-            const top = plot.sums[n].indexOf(plot.tops[n]), peak = plot.xs[Math.max(0, top)] + plot.wide / 2, last = lane.values.slice(open - 3, open + 1).reduce((a, b) => a + b, 0), above = panel.base - panel.rows * panel.pitch;
-            return (
-              <g key={lane.name}>
-                <Lights panel={panel} xs={plot.xs} wide={plot.wide} across={plot.across} over={over} layers={[{ name: lane.unknown ? "old" : "lit", bars: bar((s) => s <= open) }, { name: "open", bars: bar((s) => s > open) }]} />
-                <text className="lane" x={beside ? 10 * unit : left} y={beside ? panel.base - 14 * unit : above - 15 * unit}>{lane.name}</text>
-                <text x={beside ? 10 * unit : left + lane.name.length * 8 * unit + 10 * unit} y={beside ? panel.base - 1 * unit : above - 15 * unit}>{count(last)} em 4 sem.</text>
-                {top >= 0 && <text className="peak" x={Math.max(left + 12 * unit, Math.min(width - 14 * unit, peak))} y={panel.base - panel.lit(plot.tops[n]) * panel.pitch - 4 * unit} textAnchor="middle">{count(plot.tops[n])}</text>}
-              </g>
-            );
-          })}
-          {dates(first, plot.from, length, width).map((t) => ({ ...t, x: left + ((t.at - plot.starts[0]) / plot.group) * plot.step })).filter((t) => t.x < clear).map((t) => <text key={t.at} className="tick" x={t.x} y={height - 5}>{t.year}</text>)}
-          <text className="worth" x={width - 4 * unit} y={height - 5} textAnchor="end">{caption}</text>
           <rect className="hit" x={left} y={0} width={room} height={height} />
         </svg>
       )}
@@ -276,8 +220,6 @@ export const YearClock = memo(function YearClock({ outlook, start, log, name: di
   );
 });
 
-/** The viruses that were identified, and last the cases that nobody could name. */
-export const virusLanes = (byVirus: Record<Virus, number[]>): Lane[] => (["influenza", "rsv", "covid", "other virus", "unspecified"] as Virus[]).map((v) => ({ name: VIRUS[v].name, values: byVirus[v], unknown: v === "unspecified" }));
 
 /** What the forecast said, as a frame, and what happened, as a pixel. Inside the frame, the chance was right. */
 export function Honesty({ bands }: { bands: { said: number; happened: number; examples: number }[] }) {

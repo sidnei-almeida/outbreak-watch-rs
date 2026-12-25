@@ -4,7 +4,7 @@ import { useId, useMemo, useState } from "react";
 import { scaleLinear } from "d3-scale";
 import { addDays, change, count, monthName, shortDate } from "@/lib/format";
 import { board, brief, column, topOf, whole, type Bar } from "@/lib/led";
-import { LEAST, monthsOf, turnsOf, usualFor, type Month } from "@/lib/months";
+import { LEAST, LONG, monthsOf, turnsOf, usualFor, type Month } from "@/lib/months";
 import { C } from "@/lib/palette";
 import { band, DISEASE, heatBands, MOVE } from "@/lib/scales";
 import { placesOf, type AllScores, type Place } from "@/lib/situation";
@@ -20,7 +20,6 @@ import { Scroll } from "./Scroll";
 import { Table, type Column } from "./Table";
 import { Legend, Panel, Segmented, TipRows, usePopover, useSize, useTip } from "./ui";
 
-const LONG = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const yearOf = (key: string) => Number(key.slice(0, 4)), monthOf = (key: string) => Number(key.slice(5)) - 1;
 const short = (key: string) => `${monthName(monthOf(key))} ${yearOf(key)}`, long = (key: string) => `${LONG[monthOf(key)]} de ${yearOf(key)}`;
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);

@@ -9,47 +9,48 @@ import { allAlerts, alertsOf, type Alert, type AllScores } from "@/lib/situation
 import type { Disease, Level, Snapshot } from "@/lib/types";
 import { AlertCenter, DiseaseList } from "./Alerts";
 import { Arrow, Gauge, Logo } from "./brand";
+import { General } from "./General";
 import { History } from "./History";
 import { Icon } from "./Icon";
 import { Method } from "./Method";
 import { Replay } from "./Replay";
-import { Respiratory } from "./Respiratory";
 import { Situation } from "./Situation";
 
 const VIEWS = [["situacao", "Situação", "now"], ["historico", "Histórico", "bars"], ["retrospectiva", "Retrospectiva", "back"]] as const;
-const MORE = [["respiratorias", "Respiratórias", "pulse"], ["metodo", "Método", "text"]] as const;
-type View = (typeof VIEWS)[number][0] | (typeof MORE)[number][0];
+type View = (typeof VIEWS)[number][0] | "geral" | "metodo";
 /** What the reader is looking at. It stays the same from one screen to the next. */
 export type Focus = { view: View; disease: Disease; level: Level; /** Nothing until a place is chosen. */ place: number | null };
 
 export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores }) {
   const [focus, setFocus] = useState<Focus>({ view: "situacao", disease: "dengue", level: "municipality", place: null });
-  const { view, disease } = focus, week = epiWeek(data.lastWeek), general = view === "respiratorias" || view === "metodo";
+  const { view, disease } = focus, week = epiWeek(data.lastWeek), general = view === "geral" || view === "metodo";
   const change = useCallback((next: Partial<Focus>) => setFocus((old) => ({ ...old, ...next })), []);
   // The same place again, or nothing, clears the choice.
   const choose = useCallback((id: number | null) => setFocus((old) => ({ ...old, place: old.place === id ? null : id })), []);
   const alerts = useMemo(() => allAlerts(data, scores), [data, scores]);
   // Dengue is known by municipality and the others by region, so each one opens on the map that its forecast is for.
-  const pick = useCallback((d: Disease) => setFocus((old) => ({ view: old.view === "respiratorias" || old.view === "metodo" ? "situacao" : old.view, ...(old.disease === d ? { disease: d, level: old.level, place: old.place } : { disease: d, level: d === "dengue" ? "municipality" : "region", place: null }) })), []);
+  const pick = useCallback((d: Disease) => setFocus((old) => ({ view: old.view === "geral" || old.view === "metodo" ? "situacao" : old.view, ...(old.disease === d ? { disease: d, level: old.level, place: old.place } : { disease: d, level: d === "dengue" ? "municipality" : "region", place: null }) })), []);
   const go = useCallback((a: Alert) => setFocus({ view: "situacao", disease: a.disease, level: a.level, place: a.place?.id ?? null }), []);
+  const open = useCallback((d: Disease, level?: Level, place?: number) => setFocus({ view: "situacao", disease: d, level: level ?? (d === "dengue" ? "municipality" : "region"), place: place ?? null }), []);
   const line = useMemo(() => lede(disease, data.diseases[disease].tally, alertsOf(data, disease, "municipality", scores)), [data, disease, scores]);
   return (
     <div className="shell">
       <aside className="rail">
         <div className="brand"><Logo /><b>Outbreak<br />Watch</b><small>RS</small></div>
         <section>
+          <nav className="more" aria-label="Comparação"><button type="button" aria-current={view === "geral" ? "page" : undefined} onClick={() => change({ view: "geral" })}><Icon name="pulse" />Geral</button></nav>
           <h2><span>Doenças</span><span>4 semanas</span></h2>
           <DiseaseList data={data} disease={general ? null : disease} alerts={alerts} onSelect={pick} />
         </section>
         <section>
           <h2>Mais</h2>
-          <nav className="more" aria-label="Sobre os dados">{MORE.map(([key, text, icon]) => <button key={key} type="button" aria-current={key === view ? "page" : undefined} onClick={() => change({ view: key })}><Icon name={icon} />{text}</button>)}<Link href="/marca"><Icon name="ring" />Marca</Link></nav>
+          <nav className="more" aria-label="Sobre os dados"><button type="button" aria-current={view === "metodo" ? "page" : undefined} onClick={() => change({ view: "metodo" })}><Icon name="text" />Método</button><Link href="/marca"><Icon name="ring" />Marca</Link></nav>
         </section>
         <div className="imprint"><p><span>Semana {week.week}</span><span>{week.year}</span></p><Gauge part={week.week / 52} steps={52} /><p>Dados até {longDate(addDays(data.lastWeek, 6))}</p><p>Estudo independente. Não é um alerta oficial de saúde.</p></div>
       </aside>
       <main>
         <header className="top">
-          {general ? <div><h1>{view === "metodo" ? "Método" : "Respiratórias"}</h1><p>{view === "metodo" ? "O que é contado, como cada previsão é feita e quanto ela acerta." : "Covid, influenza, VSR e outros vírus que levaram gente ao hospital, lado a lado."}</p></div>
+          {general ? <div><h1>{view === "metodo" ? "Método" : "Geral"}</h1><p>{view === "metodo" ? "O que é contado, como cada previsão é feita e quanto ela acerta." : "As sete doenças lado a lado: como estão, quando costumam vir e onde preocupam mais."}</p></div>
             : <div><h1>{DISEASE[disease].name}</h1><span className={`trend ${line.way > 0 ? "up" : ""}`}>{line.way !== 0 && <Arrow up={line.way > 0} />}{line.start}</span><p>{line.text} {line.places}</p></div>}
           {!general && <nav className="views" aria-label="Telas">{VIEWS.map(([key, text, icon]) => <button key={key} type="button" aria-current={key === view ? "page" : undefined} onClick={() => change({ view: key })}><Icon name={icon} size={1.5} />{text}</button>)}</nav>}
           <AlertCenter alerts={alerts} onSelect={go} />
@@ -57,7 +58,7 @@ export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores 
         {view === "situacao" && <Situation data={data} scores={scores} focus={focus} onFocus={change} onChoose={choose} />}
         {view === "historico" && <History data={data} scores={scores} focus={focus} onFocus={change} />}
         {view === "retrospectiva" && <Replay key={disease} data={data} scores={scores} disease={disease} />}
-        {view === "respiratorias" && <Respiratory data={data} />}
+        {view === "geral" && <General data={data} scores={scores} alerts={alerts} onOpen={open} />}
         {view === "metodo" && <Method scores={scores} data={data} />}
       </main>
     </div>
