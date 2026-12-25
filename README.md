@@ -1,117 +1,228 @@
+<div align="center">
+
 <img src="docs/banner.webp" alt="Rio Grande do Sul as a relief woven from white threads, with a single peak lit in amber" width="100%">
 
-# Outbreak Watch RS
+<br><br>
 
-Where the next outbreaks may appear in Rio Grande do Sul, Brazil, from open public health data. Seven diseases, each with a forecast for four weeks, alerts on the map, and every month since the first record: dengue by municipality (497) and health region (30), and covid, mpox, influenza, RSV, chikungunya and zika by region.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
+  <img src="docs/logo-light.png" alt="Outbreak Watch" width="300">
+</picture>
 
-Live at [outbreak-watch-rs.vercel.app](https://outbreak-watch-rs.vercel.app), in Portuguese. This is an independent study, not an official health alert.
+<br>
 
-![The seven diseases side by side: a map of the regions with more than one alert, one line for each disease, and every region as a tile](docs/general.png)
+**Where the next outbreaks may appear in Rio Grande do Sul, Brazil, from open public health data.**
+
+[![Dashboard](https://img.shields.io/badge/dashboard-live-d71921?style=flat-square&labelColor=000000)](https://outbreak-watch-rs.vercel.app)
+[![Tests](https://img.shields.io/github/actions/workflow/status/sidnei-almeida/outbreak-watch-rs/tests.yml?style=flat-square&label=tests&labelColor=000000&color=d71921)](https://github.com/sidnei-almeida/outbreak-watch-rs/actions/workflows/tests.yml)
+[![Python](https://img.shields.io/badge/python-3.12+-d71921?style=flat-square&labelColor=000000)](pyproject.toml)
+[![Next.js](https://img.shields.io/badge/next.js-16-d71921?style=flat-square&labelColor=000000)](web)
+[![License](https://img.shields.io/badge/license-MIT-d71921?style=flat-square&labelColor=000000)](LICENSE)
+
+[**Open the dashboard**](https://outbreak-watch-rs.vercel.app) · [Screens](#screens) · [Results](#how-well-it-works) · [Models](#one-recipe-for-each-disease) · [How it works](#how-it-works) · [Run it](#run-it)
+
+</div>
+
+---
+
+Brazil publishes its disease records openly, but each one lives in a different file, arrives weeks late and says only what has already happened. Outbreak Watch RS brings seven diseases together for one state and answers the question that comes next: **where is it likely to rise in the next four weeks?**
+
+| 7 | 497 | 4 weeks | 74% |
+|:---:|:---:|:---:|:---:|
+| diseases, each with its own model | municipalities, in 30 health regions | ahead, in every forecast | of dengue outbreaks by municipality had an alert, and 62% of the alerts came true |
+
+<a href="https://outbreak-watch-rs.vercel.app"><img src="docs/general.png" alt="The seven diseases side by side: a map of the regions with more than one alert, one line for each disease, and every region as a tile" width="100%"></a>
+
+> This is an independent study, not an official health alert. The dashboard is in Portuguese.
+
+## Screens
 
 Choosing a town or region filters every chart, number and list, and the choice follows from one disease to the next.
 
-![Covid now: the map as a panel of lights, with waves leaving the alerts, and every place in a block](docs/dashboard.png)
-
-![Covid month by month, each light worth the same number of cases](docs/history.png)
-
-## What counts as a case
-
-| Disease | Cases | Source | Delay |
-|---|---|---|---|
-| Dengue | Notified | InfoDengue | About a week |
-| Chikungunya, zika | Probable: all that were not discarded | Ministry of Health | Three weeks |
-| Covid, influenza, RSV | Severe, mostly in hospital | Ministry of Health | Three weeks |
-| Mpox | Confirmed by a laboratory | Ministry of Health | Three weeks |
-
-Mpox is shown by macroregion and year, and by week only for the whole state. With so few cases, anything finer could point to a person.
-
-## What counts as an outbreak
-
-For dengue, at least 100 probable cases per 100,000 people in four weeks, and at least five cases. The first number is where the Ministry of Health starts calling an incidence medium. The other diseases have no official limit, so theirs, in the second table below, are choices of this study.
-
-Every alert needs a forecast behind it. It is critical when a place is already past its limit with ten cases or more and is likely to stay there, which means a chance of 20% or more (30% for covid and chikungunya). It is serious when the same happens with fewer cases, or when the chance is 50% or more. It is a warning from that same 20% or 30%, or when the cases of the whole state double. Mpox and zika, where the limit is a single case, never go above a warning and are never red.
-
-A place past its limit with a lower chance only gets a grey note, outside the count. In past dengue seasons, 6 in 100 of those had an outbreak in the weeks ahead. How the rules were chosen is in [research/alerts.md](research/alerts.md).
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/dashboard.png"><img src="docs/dashboard.png" alt="Covid now: the map as a panel of lights, with waves leaving the alerts, and every place in a block"></a><br><b>Now.</b> The map, the alerts, and why each place has the chance it has</td>
+    <td width="50%" valign="top"><a href="docs/history.png"><img src="docs/history.png" alt="Covid month by month, each light worth the same number of cases"></a><br><b>History.</b> Every month since the first record, with each rise and fall</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/replay.png"><img src="docs/replay.png" alt="The 2023/24 dengue season, what the forecast said beside what happened"></a><br><b>Replay.</b> Every past forecast beside what really happened</td>
+    <td width="50%" valign="top"><a href="docs/method.png"><img src="docs/method.png" alt="How covid is forecast: its sources by year, what the model looks at, and how often its alerts came true"></a><br><b>Method.</b> Sources, model, results and failures of each disease</td>
+  </tr>
+</table>
 
 ## How well it works
 
-### Dengue
+Every past week was predicted by a model that knew **only what was known at the time**, with the newest weeks as incomplete as they were then. Dengue is tested on the seasons since 2018/19, the others on 2023 to 2026.
 
-Each season, October to September, was predicted by a model trained only on the seasons before it, with the newest weeks as incomplete as they were at the time. Average precision, from 0 to 1:
+| Disease | Forecast by | Best simple rule | Model | Alerts that came true | Events that had an alert |
+|:--|:--|:--:|:--:|:--:|:--:|
+| **Dengue** | Health region | 0.69 | **0.83** | 58% | 85% |
+| **Dengue** | Municipality | 0.61 | **0.75** | 62% | 74% |
+| **RSV** | Health region | 0.68 | **0.78** | 59% | 86% |
+| **Influenza** | Health region | 0.62 | **0.66** | 55% | 72% |
+| **Covid** | Health region | 0.54 | **0.65** | 54% | 83% |
+| **Chikungunya** | Health region | 0.29 | **0.51** | 51% | 44% |
+| **Mpox** | Macroregion | 0.43 | **0.48** | 47% | 60% |
+| **Zika** | Health region | 0.20 | 0.20 | 30% | 27% |
 
-| | Simple rule: current cases | Model |
-|---|---|---|
-| Municipalities, all outbreaks | 0.61 | 0.75 |
-| Municipalities, only new outbreaks | 0.08 | 0.30 |
-| Health regions, all outbreaks | 0.69 | 0.83 |
-| Health regions, only new outbreaks | 0.17 | 0.44 |
+The two middle columns are average precision, from 0 to 1. The simple rule is the better of two: only the time of year, or only the current cases. Zika is so rare in the state that its model adds nothing to the calendar, and the dashboard calls that forecast weak.
+
+<details>
+<summary><b>How early dengue is seen</b></summary>
+<br>
 
 Share of a season's first outbreaks that had a chance of 10% or more beforehand:
 
 | | 4 weeks before | 3 | 2 | 1 |
-|---|---|---|---|---|
+|:--|:--:|:--:|:--:|:--:|
 | Health regions | 58% | 67% | 85% | 93% |
 | Municipalities | 38% | 49% | 62% | 75% |
 
-In a small town an outbreak can be six cases with none before them, so regions are easier to predict than municipalities. Regional chances between 15% and 70% run somewhat high. This week's weather, El Niño, and data from the two neighbouring states were tested and did not help ([notes](research/south-region.md)).
+In a small town an outbreak can be six cases with none before them, so regions are easier to predict. Outbreaks that are new, in places that were not in one already, are the hardest part: average precision is 0.44 by region and 0.30 by municipality, against 0.17 and 0.08 for the current cases alone.
 
-### The other diseases
+</details>
 
-By health region (mpox by macroregion), tested on 2023 to 2026. The federal files are three weeks behind, so these forecasts start after that gap.
+<details>
+<summary><b>What counts as an outbreak</b></summary>
+<br>
 
-| Disease | Limit in four weeks | Time of year alone | Current cases alone | Model | Better than the average rate |
-|---|---|---|---|---|---|
-| RSV | 3 per 100,000, at least 5 | 0.61 | 0.68 | 0.78 | 50% |
-| Influenza | 3 per 100,000, at least 5 | 0.62 | 0.37 | 0.66 | 35% |
-| Chikungunya | 3 cases | 0.24 | 0.29 | 0.51 | 27% |
-| Covid | 1 per 100,000, at least 3 | 0.54 | 0.54 | 0.65 | 27% |
-| Mpox | 1 case | 0.43 | 0.28 | 0.48 | 24% |
-| Zika | 1 case | 0.20 | 0.10 | 0.20 | 9% |
+| Disease | Limit, in four weeks |
+|:--|:--|
+| Dengue | 100 probable cases per 100,000 people, and at least 5 cases |
+| RSV, influenza | 3 severe cases per 100,000 people, and at least 5 cases |
+| Covid | 1 severe case per 100,000 people, and at least 3 cases |
+| Chikungunya | 3 probable cases |
+| Mpox, zika | 1 case |
 
-The last column compares the errors with always giving the average rate, which scores 0%; dengue by region scores 61%.
+The rate for dengue is where the Ministry of Health starts calling an incidence medium. The other diseases have no official limit, so theirs are choices of this study.
 
-Each disease has its own recipe, because they behave too differently for one:
+</details>
 
-- **RSV** and **influenza** learn from every health region of Brazil and from 14 years of severe cases. For influenza the season decides.
-- **Covid** keeps no season, so its model looks at how fast it grows, here, next door and in the country, once the reporting delay is made up for.
-- **Chikungunya** follows dengue, which shares its mosquito and is far more common.
-- **Mpox** starts from the population of each place and from how many cases the state and the country have now.
-- **Zika** is so rare here that the forecast adds little to the time of year. The dashboard calls it weak.
+<details>
+<summary><b>Known limits</b></summary>
+<br>
 
-Each week was predicted by models trained only on what was known by then. The recipes were chosen on these same years, so the real scores are probably a little lower. The weather and El Niño were tested on all of them and did not help. [What was tried](research/other-diseases.md), with the sources.
+- The recipes of the six diseases other than dengue were chosen on the same years they are tested on, so their real scores are probably a little lower.
+- Dengue chances by region run somewhat high between 15% and 70%.
+- Covid keeps no season, and its severe cases fall year after year.
+- No model knows about vaccination or mosquito control. Pregnant women have been vaccinated against RSV since December 2025, and severe cases in babies under six months fell from 1,245 to 290 between the first halves of 2025 and 2026. The model only learns that from the counts.
 
-The replay screen puts every past forecast beside what happened:
+</details>
 
-![The replay of the 2023/24 season, what the forecast said beside what happened](docs/replay.png)
+## One recipe for each disease
 
-The method page explains each disease in the same six steps, from its sources to where it fails:
+The diseases behave too differently for a single model. Each one got the version that did best in the test.
 
-![How covid is forecast: its sources by year, what the model looks at, and how often its alerts came true](docs/method.png)
+| Disease | What drives the forecast | Model | Learns from |
+|:--|:--|:--|:--|
+| **Dengue** | Cases here and next door, the season, altitude and the usual temperature | Logistic regression by region; averaged with gradient boosting by municipality | The state, since 2010 |
+| **Covid** | How fast it grows here, around and in the country, and the distance from the last peak | Logistic regression + gradient boosting | Brazil, since 2020 |
+| **RSV** | The virus behaves alike everywhere, so the whole country teaches | Logistic regression + gradient boosting | Brazil, since 2012 |
+| **Influenza** | The season decides, and only many winters show it well | Two logistic regressions, one of the state and one of the country | Brazil, since 2012 |
+| **Chikungunya** | Dengue, which shares its mosquito and is far more common | Logistic regression + gradient boosting | Brazil, since 2014 |
+| **Mpox** | The population of each place, and the cases that the state and the country have now | Two logistic regressions | The state, with cases since 2022 |
+| **Zika** | The country, dengue and the season | Logistic regression + gradient boosting | Brazil, since 2019 |
 
-## How it runs
+**What was tried, and what stayed**
 
-- `pipeline/` downloads the sources, cleans them, trains the models and loads weekly counts into Postgres. GitHub Actions runs it on Tuesdays and Fridays. Forecasts already published are never rewritten.
-- `web/` is the dashboard, in Next.js. It reads the database once an hour at most. `vercel deploy --prod`, from the root of the repository, publishes it.
-- Individual health records stay in `data/`, outside the repository and the database. Only counts by week and municipality are stored.
+| Experiment | Result | Decision |
+|:--|:--|:--|
+| Learning from every health region of Brazil | Better for RSV, chikungunya, covid and zika | Kept |
+| Making up for the reporting delay | It shows how fast covid really grows. With the rest of its new recipe, its gain over the average rate went from 8% to 27% | Kept |
+| Dengue as a sign of the mosquito | Better for chikungunya | Kept |
+| Weather of the week and El Niño | No gain in any disease: the season already carries it | Dropped |
+| Santa Catarina and Paraná as extra teachers for dengue | A gain on 2019 to 2023 that vanished on 2024 to 2026 | Dropped |
 
-```sh
+The full notes are in [other diseases](research/other-diseases.md), [neighbouring states](research/south-region.md) and [alerts](research/alerts.md).
+
+## When a forecast becomes an alert
+
+An alert needs a forecast behind it. Being past the limit is not enough: in past dengue seasons, only 6 in 100 places past it with a chance under 20% had an outbreak in the weeks ahead.
+
+| | Level | Rule |
+|:-:|:--|:--|
+| 🟥 | **Critical** | Past the limit with 10 cases or more, and a chance of 20% or more of staying there |
+| 🟥 | **Serious** | The same with fewer cases, or a chance of 50% or more |
+| ⬜ | **Warning** | A chance of 20% or more, or cases that doubled in the whole state |
+| ▫️ | **Note** | Past the limit, but with a lower chance. It is not counted as an alert |
+
+Covid and chikungunya ask for 30% instead of 20%, because they were right too seldom below it. Mpox and zika are never red: their limit is a single case.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[InfoDengue] --> S[sources.py<br>only what changed]
+    B[Ministry of Health] --> S
+    C[IBGE, NASA, NOAA,<br>Open-Meteo] --> S
+    S --> D[clean.py, places.py<br>dates, places, delays]
+    D --> E[forecast.py<br>dengue]
+    D --> F[regional.py<br>six other diseases]
+    E --> G[load.py<br>one transaction]
+    F --> G
+    G --> H[(Postgres<br>on Neon)]
+    H --> I[Next.js dashboard]
+```
+
+- **Fresh twice a week.** A [scheduled job](.github/workflows/update-data.yml) downloads, cleans, trains and loads everything on Tuesdays and Fridays. The dashboard reads the database at most once an hour, with no new deploy.
+- **Forecasts are never rewritten.** What was published for a week stays as it was, so it can be judged later.
+- **Late data is treated as late.** The newest weeks are still filling up. They stay out of the counts on the screen, and the forecast uses them with their usual delay made up for.
+- **Only counts are published.** Individual records never enter the database or this repository. Mpox, with so few cases, is shown by macroregion and year, and by week only for the whole state.
+- **Nothing is paid for.** GitHub Actions, Neon and Vercel, all on their free plans.
+
+### The interface
+
+The look follows a dot-matrix language: greys for what was counted, red only for danger, yellow only for what the reader chose. The map is drawn in WebGL as a panel of lights, and every chart was drawn for this project.
+
+## Run it
+
+Requires [uv](https://docs.astral.sh/uv/), Node.js 22 or later, and a Postgres database.
+
+```bash
 uv sync
 cp .env.example .env                  # NEON_URL, a Postgres connection string
 uv run python -m pipeline.sources     # about 1.6 GB on the first run
 uv run python -m pipeline.clean
 uv run python -m pipeline.places
-uv run python -m pipeline.forecast    # add "test" to repeat the backtest
-uv run python -m pipeline.regional    # the same, for the other diseases
+uv run python -m pipeline.forecast    # dengue
+uv run python -m pipeline.regional    # the other diseases
 uv run --env-file .env python -m pipeline.load
 
-cd web
-npm ci
-cp ../.env .env.local
-npm run dev
+cd web && npm ci && cp ../.env .env.local && npm run dev
 ```
 
-`npm run map` redraws the map from the official borders. The logo files are in `brand`.
+Add `test` to `pipeline.forecast` or `pipeline.regional` to repeat the whole backtest. `uv run pytest` checks the pipeline.
 
-## Sources
+<details>
+<summary><b>Repository map</b></summary>
+<br>
 
-[InfoDengue](https://info.dengue.mat.br) for the weekly notifications. [Ministry of Health](https://dadosabertos.saude.gov.br) for dengue, chikungunya, zika, severe respiratory and mpox records. [IBGE](https://servicodados.ibge.gov.br/api/docs) for population and borders. [NASA POWER](https://power.larc.nasa.gov) for climate, [NOAA](https://www.cpc.ncep.noaa.gov) for El Niño, [Open-Meteo](https://open-meteo.com) for altitude.
+| Folder | What is in it |
+|:--|:--|
+| [`pipeline/`](pipeline) | Download, cleaning, forecasts and database load |
+| [`research/`](research) | What was tried, how the alert rules were chosen, and the saved results |
+| [`web/`](web) | The dashboard. `npm run map` redraws the map from the official borders |
+| [`tests/`](tests) | Tests of the pipeline |
+| [`brand/`](brand) | Logo files |
+
+</details>
+
+## Sources and license
+
+| Source | What it gives | Delay |
+|:--|:--|:--|
+| [InfoDengue](https://info.dengue.mat.br) | Dengue notifications by municipality and week | About a week |
+| [Ministry of Health](https://dadosabertos.saude.gov.br) | Records of dengue, chikungunya, zika, mpox and severe respiratory cases | Three weeks |
+| [IBGE](https://servicodados.ibge.gov.br/api/docs) | Population and borders | Yearly |
+| [NASA POWER](https://power.larc.nasa.gov), [NOAA](https://www.cpc.ncep.noaa.gov), [Open-Meteo](https://open-meteo.com) | Climate, El Niño and altitude | |
+
+Dengue counts notifications; chikungunya and zika, probable cases; covid, influenza and RSV, severe cases, mostly in hospital; mpox, cases confirmed by a laboratory. This project is not affiliated with any of these institutions.
+
+The code is available under the [MIT License](LICENSE).
+
+<div align="center">
+<br>
+
+Made by [Sidnei Almeida](https://sidnei-almeida.github.io)
+
+</div>
