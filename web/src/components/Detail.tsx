@@ -27,7 +27,7 @@ export function Detail({ disease, level, place, outlook, alert, lead, onClear, o
   return (
     <section className={`panel detail ${alert?.grade ?? ""}`} aria-label="Local selecionado"><Scroll>
       <header className="who">
-        <div>{lead && <span className="lead">{lead}</span>}<h2>{place.name}</h2><p>{level === "region" && !rare && "Região de saúde "}{place.within}, {count(place.people)} hab.</p></div>
+        <div>{lead && <span className="lead">{lead}</span>}<h2 key={place.id}>{place.name}</h2><p>{level === "region" && !rare && "Região de saúde "}{place.within}, {count(place.people)} hab.</p></div>
         <div className="acts">
         <button type="button" className="go" onClick={onMonths}>{rare ? "Ano a ano" : "Mês a mês"}<Icon name="right" size={1.5} /></button>
         {!lead && <button type="button" className="clear" aria-label="Limpar a seleção" onClick={onClear}><Icon name="close" size={1.7} /></button>}

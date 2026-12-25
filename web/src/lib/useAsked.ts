@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { again } from "./rest";
 import type { Course, Disease, Level, PlaceCourses } from "./types";
 
 const kept = new Map<string, unknown>(), asked = new Map<string, Promise<unknown>>();
@@ -19,6 +20,8 @@ function useAsked<T>(path: string | null, about: string): { answer?: T; last?: T
     ask(path).then((answer) => { if (here) setState({ path, answer: answer as T }); }, () => { if (here) setState({ path }); });
     return () => { here = false; };
   }, [path]);
+  // A chart does not answer while it waits, so a mouse that came in meanwhile is told about it now.
+  useEffect(again, [state]);
   const answer = path ? (kept.get(path) as T | undefined) : undefined;
   return { answer, last: state.path.startsWith(about) ? state.answer : undefined, failed: !!path && !answer && state.path === path };
 }

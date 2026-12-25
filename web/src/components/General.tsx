@@ -136,7 +136,7 @@ function Seasons({ rows, month, waits, failed, onOpen }: { rows: Row[]; month: n
         {rows.map(({ d, season }) => (
           <div key={d} className="line">
             <button type="button" onClick={() => onOpen(d)}>{DISEASE[d].name}</button>
-            {Array.from({ length: 12 }, (_, m) => <i key={m} className={m === month ? "now" : ""} style={season ? tone(season.parts[m] / season.parts[season.peak]) : undefined} onPointerMove={(e) => season && show(e, <><TipRows title={`${DISEASE[d].name} em ${LONG[m]}`} rows={[["dos casos do ano", `${Math.round(season.parts[m] * 100)}%`]]} /><p>Média de {season.years} anos completos</p></>)} />)}
+            {Array.from({ length: 12 }, (_, m) => <i key={m} className={m === month ? "now" : ""} style={season ? tone(season.parts[m] / season.parts[season.peak]) : undefined} onPointerMove={(e) => show(e, season ? <><TipRows title={`${DISEASE[d].name} em ${LONG[m]}`} rows={[["dos casos do ano", `${Math.round(season.parts[m] * 100)}%`]]} /><p>Média de {season.years} anos completos</p></> : <><strong>{DISEASE[d].name}</strong><p>Poucos casos para dizer a época</p></>)} />)}
             <b>{!season ? "–" : season.clear ? monthName(season.peak) : "varia"}</b>
           </div>
         ))}

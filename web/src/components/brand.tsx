@@ -3,12 +3,13 @@ import { band, onScale, RISK, TONES } from "@/lib/scales";
 import { Glyph, Num } from "./Glyph";
 
 /** The mark as pixels, seven by seven: a ring that keeps watch, and the first case in it. */
-export const RING = [[2, 0], [3, 0], [4, 0], [1, 1], [0, 2], [6, 2], [0, 3], [6, 3], [0, 4], [6, 4], [1, 5], [5, 5], [2, 6], [3, 6], [4, 6]] as const, FIRST = [5, 1] as const;
+const RING = [[2, 0], [3, 0], [4, 0], [1, 1], [0, 2], [6, 2], [0, 3], [6, 3], [0, 4], [6, 4], [1, 5], [5, 5], [2, 6], [3, 6], [4, 6]] as const, FIRST = [5, 1] as const;
 const pixel = ([x, y]: readonly [number, number]) => `M${x + 0.06} ${y + 0.06}h.88v.88h-.88z`;
-export const MARK = { ring: RING.map(pixel).join(""), first: pixel(FIRST) };
-
-export function Logo({ size = 26, ink = "var(--white)", dot = "var(--red)" }: { size?: number | string; ink?: string; dot?: string }) {
-  return <svg className="logo" width={size} height={size} viewBox="0 0 7 7" aria-hidden><path d={MARK.ring} fill={ink} /><path d={MARK.first} fill={dot} /></svg>;
+/** The ring in the order of a clock. */
+const ROUND = [...RING].sort(([a, b], [c, d]) => Math.atan2(3 - a, b - 3) - Math.atan2(3 - c, d - 3)).map(pixel);
+/** The mark. Its ring goes round once when it is drawn anew. */
+export function Logo() {
+  return <svg className="logo" viewBox="0 0 7 7" aria-hidden>{ROUND.map((d, n) => <path key={d} d={d} fill="var(--white)" style={{ "--n": n } as React.CSSProperties} />)}<path d={pixel(FIRST)} fill="var(--red)" /></svg>;
 }
 
 /** A widget with one figure: what it is above, what it means below. A pill has a round panel in place of the figure. */

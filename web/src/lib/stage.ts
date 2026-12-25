@@ -21,6 +21,8 @@ const PITCH = 3.9, DEEPEST = 2, WAVES = 12, LEAN = 1.08, DIM = 0.25, HOVER = 0.3
 const REACH: Record<Grade, number> = { critical: 104, serious: 76, warning: 40 }, BEAT = 80, EVERY: Record<Grade, number> = { critical: 2600, serious: 3800, warning: 3800 };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, held = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+/** The point itself, and then the ones around it. */
+const NEAR = [[0, 0], ...[2, 4].flatMap((far) => Array.from({ length: 8 }, (_, i) => [far * Math.cos((i * Math.PI) / 4), far * Math.sin((i * Math.PI) / 4)]))];
 const ease = (t: number) => 1 - (1 - t) ** 3;
 /** Part of the way between two views. The point that both show at the same place stays there all along. */
 function toward(a: View, b: View, t: number): View {
@@ -151,7 +153,11 @@ export class Stage {
   find([x, y]: Point): number | null {
     if (!this.look || !this.cam.scale) return null;
     const mark = this.sources.find((s) => !s.gone && Math.hypot(this.cam.x + s.at[0] * this.cam.scale - x, this.cam.y + s.at[1] * this.cam.scale - y) < 9 * this.unit);
-    return mark?.id ?? atlas()[this.look.level].shapes[shapeAt(this.look.level, (x - this.cam.x) / this.cam.scale, (y - this.cam.y) / this.cam.scale)]?.id ?? null;
+    if (mark) return mark.id;
+    // Neighbours do not touch everywhere. Between two of them, it is the nearest one.
+    const { level } = this.look, at = (dx: number, dy: number) => atlas()[level].shapes[shapeAt(level, (x + dx - this.cam.x) / this.cam.scale, (y + dy - this.cam.y) / this.cam.scale)]?.id;
+    for (const [dx, dy] of NEAR) { const id = at(dx * this.unit, dy * this.unit); if (id !== undefined) return id; }
+    return null;
   }
   /** Closer or further. What is under the pointer stays under it. */
   closer(by: number, at?: Point) {

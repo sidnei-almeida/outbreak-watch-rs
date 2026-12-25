@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Num } from "./Glyph";
+import { Pin } from "./Pin";
 
 /** The size of an element, so that charts are drawn in real pixels and their text never stretches. `unit` is the size of the text around it. */
 export function useSize<T extends HTMLElement>(): [React.RefObject<T | null>, { width: number; height: number; unit: number }] {
@@ -112,6 +113,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
   return (
     <div className="segmented" role="group" aria-label={label}>
       {options.map(([key, text]) => <button key={key} type="button" aria-pressed={key === value} onClick={() => onChange(key)}>{text}</button>)}
+      <Pin on={value} />
     </div>
   );
 }

@@ -202,7 +202,7 @@ function Calendar({ months, usual, mode, firstYear }: { months: Month[]; usual: 
                 <td className="name">{y}</td>
                 {LONG.map((_, i) => {
                   const found = byKey.get(`${y}-${String(i + 1).padStart(2, "0")}`);
-                  if (!found) return <td key={i} className="cell" />;
+                  if (!found) return <td key={i} className="cell" onPointerMove={hide} />;
                   const { m } = found, before = months[found.i - 1], text = mode === "cases" ? count(m.cases) : m.whole && before ? moved(m.cases, before.cases) : null;
                   const step = band(bands, m.cases), color = mode === "cases" ? step.color : text ? moveColor(m.cases, before.cases) : "transparent";
                   return <td key={i} className={`cell ${m.whole ? "" : "part"}`} style={{ background: color, color: mode === "cases" ? step.ink : undefined }} onPointerMove={(e) => show(e, <MonthTip month={m} months={months} usual={usual} />)}>{text ?? "·"}</td>;

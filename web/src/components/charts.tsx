@@ -299,7 +299,7 @@ export function MonthGrid({ first, cases, lastComplete, waits }: { first: string
       {years.map((y) => (
         <Fragment key={y}>
           <span>{y}</span>
-          {Array.from({ length: 12 }, (_, i) => { const m = found.get(`${y}-${String(i + 1).padStart(2, "0")}`); return <i key={i} className={m && !m.whole ? "part" : ""} style={{ background: m ? band(bands, m.cases).color : undefined }} onPointerMove={(e) => { if (m) show(e, <TipRows title={`${monthName(i)} ${y}`} rows={[["Casos", count(m.cases)]]} />); }} />; })}
+          {Array.from({ length: 12 }, (_, i) => { const m = found.get(`${y}-${String(i + 1).padStart(2, "0")}`); return <i key={i} className={m && !m.whole ? "part" : ""} style={{ background: m ? band(bands, m.cases).color : undefined }} onPointerMove={(e) => { if (!m) hide(); else show(e, <TipRows title={`${monthName(i)} ${y}`} rows={[["Casos", count(m.cases)]]} />); }} />; })}
           <b>{count(recent.filter((m) => m.key.startsWith(String(y))).reduce((sum, m) => sum + m.cases, 0))}</b>
         </Fragment>
       ))}

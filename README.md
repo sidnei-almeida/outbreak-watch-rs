@@ -78,7 +78,7 @@ Each week was predicted by models trained only on what was known by then. The re
 
 The replay screen puts every past forecast beside what happened:
 
-![The replay of February 2024](docs/replay.png)
+![The replay of the 2023/24 season, what the forecast said beside what happened](docs/replay.png)
 
 ## How it runs
 
@@ -102,7 +102,7 @@ cp ../.env .env.local
 npm run dev
 ```
 
-`npm run map` redraws the map from the official borders. The brand (logo, colours, type, controls and the parts of the charts) is on the page `/marca`, with the logo files in `web/public/brand` and `brand`.
+`npm run map` redraws the map from the official borders. The logo files are in `brand`.
 
 ## Sources
 
