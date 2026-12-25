@@ -31,15 +31,22 @@ create table if not exists dengue_first_looks (
     primary key (seen_on, municipality, week)
 );
 
--- Every forecast stays as it was published, so that it can be judged later.
+-- Every forecast stays as it was published, so that it can be judged later. `level` is a municipality or a region.
+-- The columns `from_` say what raised or lowered the chance, in log-odds against an average week and place.
 create table if not exists forecasts (
-    last_week    date not null,
-    municipality integer not null references municipalities,
-    chance       real not null,
-    already      boolean not null,
-    cases        integer not null,
-    made_at      timestamptz not null default now(),
-    primary key (last_week, municipality)
+    level             text not null check (level in ('municipality', 'region')),
+    id                integer not null,
+    last_week         date not null,
+    chance            real not null check (chance between 0 and 1),
+    already           boolean not null,
+    cases             integer not null,
+    from_own_cases    real not null,
+    from_surroundings real not null,
+    from_season       real not null,
+    from_history      real not null,
+    from_place        real not null,
+    made_at           timestamptz not null default now(),
+    primary key (level, id, last_week)
 );
 
 create table if not exists respiratory_weekly (

@@ -1,4 +1,4 @@
-"""The chance of a dengue outbreak in each municipality over the next four weeks.
+"""The chance of a dengue outbreak in each municipality and health region over the next four weeks.
 
 The backtest is rolling-origin: each season, from October to September, is predicted by models trained only on
 earlier ones, seeing each week as incomplete as it was. The model has to beat two simple rules to be worth showing.
@@ -20,11 +20,24 @@ import polars as pl
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
-from sklearn.pipeline import make_pipeline
+from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from pipeline.clean import CLEAN
-from pipeline.panel import AHEAD, MAX_DELAY, as_seen, features, is_outbreak, load, records, reported_share, season_of, targets
+from pipeline.panel import (
+    AHEAD,
+    MAX_DELAY,
+    Series,
+    as_seen,
+    by_region,
+    features,
+    is_outbreak,
+    load,
+    records,
+    reported_share,
+    season_of,
+    targets,
+)
 
 RESULTS = Path("research/results")
 # Three years of history come before the first example.
@@ -44,12 +57,11 @@ def trees() -> HistGradientBoostingClassifier:
     )
 
 
-def line() -> object:
+def line() -> Pipeline:
     return make_pipeline(StandardScaler(), LogisticRegression(alpha=20, max_iter=500))
 
 
-def dataset() -> dict:
-    series = load()
+def dataset(series: Series) -> dict:
     shares = reported_share(records())
     table = features(series, as_seen(series, shares), shares)
     ahead, outbreak = targets(series)
@@ -83,6 +95,9 @@ def test_season(data: dict, season: int) -> dict:
     return out
 
 
+# Regions have too few examples for the trees, and the line alone was clearly better there.
+LEVELS = {"municipalities": "both", "regions": "line"}
+GROUPS = ["own_cases", "surroundings", "season", "history", "place"]
 METHODS = ["calendar", "current", "line", "trees", "both"]
 WORKERS = 4
 
@@ -95,7 +110,7 @@ def _run(folder: str, season: int) -> dict:
 
 def backtest(data: dict, seasons=TEST_SEASONS) -> dict:
     """Each season in its own process. They are started clean, because copies of a process with threads can freeze."""
-    os.environ["OMP_NUM_THREADS"] = str(max(1, (os.cpu_count() or 4) // WORKERS))
+    os.environ["OMP_NUM_THREADS"] = str(max(1, len(os.sched_getaffinity(0)) // WORKERS))
     with TemporaryDirectory() as folder:
         for name in ("x", "outbreak", "seasons", "already", "last_truth", "names", "used"):
             np.save(f"{folder}/{name}.npy", np.asarray(data[name]))
@@ -104,20 +119,43 @@ def backtest(data: dict, seasons=TEST_SEASONS) -> dict:
     return {key: np.concatenate([part[key] for part in parts]) for key in parts[0]}
 
 
-def current(data: dict) -> pl.DataFrame:
+def group_of(name: str) -> str:
+    """The question that a feature answers, in the words of the dashboard."""
+    if name.startswith(("neighbours", "region", "state", "visitors")):
+        return "surroundings"
+    if name in CALENDAR:
+        return "season"
+    if name in ("last_year", "last_3_years", "worst_month", "weeks_with_cases"):
+        return "history"
+    return "place" if name in ("altitude", "latitude", "longitude", "people", "density") else "own_cases"
+
+
+def reasons(model: Pipeline, names: list[str], past: np.ndarray, now: np.ndarray) -> dict[str, np.ndarray]:
+    """How much each group moves the chance, in log-odds, against the average week and place it learned from.
+
+    It explains the line, whose parts add up. The trees agree with it on most places, but have no exact split."""
+    scaler, line_ = model[0], model[-1]
+    parts = (scaler.transform(now) - scaler.transform(past).mean(axis=0)) * line_.coef_[0]
+    groups = np.array([group_of(name) for name in names])
+    return {f"from_{group}": parts[:, groups == group].sum(axis=1).round(3) for group in GROUPS}
+
+
+def current(data: dict, method: str) -> pl.DataFrame:
     """The chance for the four weeks after the last one with data, from models trained on everything before it."""
-    series = data["series"]
+    series, last = data["series"], data["series"].last_signal
     index = np.arange(len(data["seasons"]))
     x, y = rows(data, index[(index >= FIRST_EXAMPLE) & (index + AHEAD <= series.last_truth)])
     use = [data["names"].index(name) for name in data["used"]]
-    now = data["x"][:, series.last_signal][:, use]
-    chance = np.mean([model.fit(x[:, use], y).predict_proba(now)[:, 1] for model in (trees(), line())], axis=0)
-    people = series.population[:, series.last_signal]
+    past, now = x[:, use], data["x"][:, last][:, use]
+    fitted = {"line": line().fit(past, y)}
+    if method == "both":
+        fitted["trees"] = trees().fit(past, y)
+    chance = np.mean([model.predict_proba(now)[:, 1] for model in fitted.values()], axis=0)
     return pl.DataFrame({
-        "municipality": series.places["id"], "last_week": [series.weeks[series.last_signal]] * len(chance),
-        "chance": chance.round(4), "already": data["already"][:, series.last_signal],
-        "cases": series.signal[:, series.last_signal - AHEAD + 1:series.last_signal + 1].sum(axis=1).astype(int),
-        "population": people.astype(int),
+        "id": series.places["id"], "last_week": [series.weeks[last]] * len(chance),
+        "chance": chance.round(4), "already": data["already"][:, last],
+        "cases": series.signal[:, last - AHEAD + 1:last + 1].sum(axis=1).astype(int),
+        **reasons(fitted["line"], data["used"], past, now),
     })
 
 
@@ -141,7 +179,7 @@ def report(result: dict) -> dict:
 
 def show(summary: dict) -> None:
     for group, part in summary.items():
-        print(f"\n{group}: {part['outbreaks']} outbreaks in {part['examples']} municipality-weeks")
+        print(f"\n{group}: {part['outbreaks']} outbreaks in {part['examples']} weeks of one place")
         print("            " + "".join(f"{name:>20}" for name in METHODS))
         for metric in ("brier", "precision", "auc"):
             print(f"{metric:<12}" + "".join(f"{part['methods'][name][metric]:>20.4f}" for name in METHODS))
@@ -151,17 +189,18 @@ def show(summary: dict) -> None:
 
 
 def main(what: str = "") -> None:
-    data = dataset()
-    forecast = current(data)
-    forecast.write_parquet(CLEAN / "forecast.parquet")
-    names = data["series"].places.select(municipality="id", name="name")
-    print(forecast.join(names, on="municipality").sort("chance", descending=True).head(12))
-    if what != "test":
-        return
-    summary = report(backtest(data))
-    show(summary)
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    (RESULTS / "dengue.json").write_text(json.dumps(summary, indent=1))
+    series = load()
+    for level, method in LEVELS.items():
+        data = dataset(series if level == "municipalities" else by_region(series))
+        forecast = current(data, method)
+        forecast.write_parquet(CLEAN / f"forecast-{level}.parquet")
+        print(forecast.join(data["series"].places.select("id", "name"), on="id").sort("chance", descending=True)
+              .select("name", "chance", "already", "cases").head(6))
+        if what == "test":
+            summary = report(backtest(data))
+            show(summary)
+            RESULTS.mkdir(parents=True, exist_ok=True)
+            (RESULTS / f"dengue-{level}.json").write_text(json.dumps(summary, indent=1))
 
 
 if __name__ == "__main__":

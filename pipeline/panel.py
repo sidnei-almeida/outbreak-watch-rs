@@ -17,7 +17,7 @@ import polars as pl
 
 from pipeline.clean import CLEAN, week_of
 from pipeline.places import distances
-from pipeline.sources import FIRST_YEAR, RAW, TODAY
+from pipeline.sources import FIRST_YEAR, RAW
 
 FIRST_WEEK = date(FIRST_YEAR, 1, 3)
 WEEK = timedelta(days=7)
@@ -40,6 +40,9 @@ class Series:
     signal: np.ndarray  # notifications, by municipality and week of first symptom
     truth: np.ndarray  # probable cases, the same way
     population: np.ndarray
+    touch: np.ndarray  # 1 where two places share a border
+    climate: dict[str, np.ndarray]  # weekly, starting `early` weeks before the first one
+    early: int
     last_signal: int  # the last week that the signal covers
     last_truth: int  # the last week whose probable cases are settled
 
@@ -80,9 +83,56 @@ def load() -> Series:
     probable = cases.filter(pl.col("result") != "discarded").group_by("municipality", "week").agg(cases=pl.len())
     people = pl.read_parquet(CLEAN / "population.parquet").pivot("year", index="municipality", values="population").sort("municipality")
     by_year = {int(year): people[year].to_numpy() for year in people.columns if year != "municipality"}
+    order = {code: i for i, code in enumerate(places["id"])}
+    touch = np.zeros((places.height, places.height))
+    for a, b in pl.read_parquet(CLEAN / "neighbours.parquet").iter_rows():
+        touch[order[a], order[b]] = 1
+    climate, early = climate_table(places.height, len(weeks))
     return Series(
         weeks, places, grid(alerts, places, len(weeks), "cases"), grid(probable, places, len(weeks), "cases"),
-        np.stack([by_year[week.year] for week in weeks], axis=1).astype(float), last_signal, week_index(made) - MAX_DELAY,
+        np.stack([by_year[week.year] for week in weeks], axis=1).astype(float), touch, climate, early, last_signal, week_index(made) - MAX_DELAY,
+    )
+
+
+def climate_table(places: int, weeks: int) -> tuple[dict[str, np.ndarray], int]:
+    data = pl.read_parquet(CLEAN / "climate.parquet")
+    first = min(week_index(data["week"].min()), 0)
+    out = {}
+    for name in ("temperature", "minimum", "humidity", "rain"):
+        table = data.pivot("week", index="municipality", values=name, sort_columns=True).sort("municipality")
+        values = np.full((places, weeks - first), np.nan)
+        for column in table.columns[1:]:
+            w = week_index(date.fromisoformat(column)) - first
+            if w < weeks - first:
+                values[:, w] = table[column].to_numpy()
+        # NASA takes days to publish, so the newest known week stands in for a missing one.
+        for w in range(1, values.shape[1]):
+            gap = np.isnan(values[:, w])
+            values[gap, w] = values[gap, w - 1]
+        # One hole at the start would spread to every later week through the running sums.
+        if np.isnan(values).any():
+            raise ValueError(f"{name}: some municipalities have no climate in the first week")
+        out[name] = values
+    return out, -first
+
+
+def by_region(series: Series) -> Series:
+    """The same series for the 30 health regions. What is not a count is an average weighted by people."""
+    codes = np.unique(series.places["region_id"].to_numpy())
+    member = (series.places["region_id"].to_numpy() == codes[:, None]).astype(float)
+    people = member * series.population[:, series.last_signal]
+    weight = people / people.sum(axis=1, keepdims=True)
+    first = series.places.unique("region_id", keep="first").sort("region_id")
+    macro = first["macroregion"].rank("dense").cast(pl.Int64)
+    places = pl.DataFrame({
+        "id": codes, "name": first["region"], "region_id": macro, "macroregion": first["macroregion"],
+        **{name: weight @ series.places[name].to_numpy() for name in ("latitude", "longitude", "altitude")},
+        "area": member @ series.places["area"].to_numpy(),
+    })
+    touch = ((member @ series.touch @ member.T) > 0) * (1 - np.eye(len(codes)))
+    return Series(
+        series.weeks, places, member @ series.signal, member @ series.truth, member @ series.population, touch,
+        {name: weight @ values for name, values in series.climate.items()}, series.early, series.last_signal, series.last_truth,
     )
 
 
@@ -164,10 +214,7 @@ def features(series: Series, seen: np.ndarray, shares: dict[int, np.ndarray]) ->
     }
 
     # What happens around. Each place's own cases stay out of the averages.
-    order = {code: i for i, code in enumerate(series.places["id"])}
-    touch = np.zeros((places, places))
-    for a, b in pl.read_parquet(CLEAN / "neighbours.parquet").iter_rows():
-        touch[order[a], order[b]] = 1
+    touch = series.touch
     region = series.places["region_id"].to_numpy()
     same = (region[:, None] == region).astype(float) - np.eye(places)
     away = distances(series.places)
@@ -202,24 +249,9 @@ def features(series: Series, seen: np.ndarray, shares: dict[int, np.ndarray]) ->
 
 def climate_features(series: Series) -> dict[str, np.ndarray]:
     places, weeks = series.signal.shape
-    data = pl.read_parquet(CLEAN / "climate.parquet")
-    out = {}
-    fields = {}
-    first = min(week_index(data["week"].min()), 0)
-    for name in ("temperature", "minimum", "humidity", "rain"):
-        table = data.pivot("week", index="municipality", values=name, sort_columns=True).sort("municipality")
-        values = np.full((places, weeks - first), np.nan)
-        for column in table.columns[1:]:
-            w = week_index(date.fromisoformat(column)) - first
-            if w < weeks - first:
-                values[:, w] = table[column].to_numpy()
-        fields[name] = values
+    out, fields, first = {}, series.climate, -series.early
     for name, spans in (("temperature", (4, 12)), ("minimum", (4,)), ("humidity", (4,)), ("rain", (4, 12))):
         values = fields[name]
-        # NASA takes days to publish, so the newest known week stands in for a missing one.
-        for w in range(1, values.shape[1]):
-            gap = np.isnan(values[:, w])
-            values[gap, w] = values[gap, w - 1]
         for span in spans:
             out[f"{name}_{span}"] = (rolling(values, span) / span)[:, -first:]
     # How warm it usually is in the weeks to come: the average of the same weeks in earlier years.
@@ -247,7 +279,3 @@ def targets(series: Series) -> tuple[np.ndarray, np.ndarray]:
 
 def is_outbreak(cases: np.ndarray, people: np.ndarray) -> np.ndarray:
     return (cases >= OUTBREAK_CASES) & (cases / people * 1e5 >= OUTBREAK_RATE)
-
-
-def today_index() -> int:
-    return week_index(TODAY)

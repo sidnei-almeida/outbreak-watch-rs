@@ -7,7 +7,7 @@ import polars as pl
 import pytest
 
 from pipeline import panel
-from pipeline.clean import CLEAN, valid_dates, week_of
+from pipeline.clean import valid_dates, week_of
 
 WEEKS = 220
 NOW = 200
@@ -17,18 +17,17 @@ NOW = 200
 def series(tmp_path, monkeypatch):
     rng = np.random.default_rng(1)
     places = pl.DataFrame({
-        "id": [1, 2, 3, 4], "region_id": [1, 1, 2, 2], "latitude": [-29.0, -29.2, -30.0, -30.1],
+        "id": [1, 2, 3, 4], "region_id": [1, 1, 2, 2], "region": ["A", "A", "B", "B"],
+        "macroregion": ["M", "M", "M", "M"], "latitude": [-29.0, -29.2, -30.0, -30.1],
         "longitude": [-51.0, -51.1, -52.0, -52.2], "altitude": [10.0, 700.0, 50.0, 90.0], "area": [100.0, 900.0, 300.0, 50.0],
     })
-    pl.DataFrame({"municipality": [1, 2, 3, 4], "neighbour": [2, 1, 4, 3]}).write_parquet(tmp_path / "neighbours.parquet")
     weeks = [panel.FIRST_WEEK + i * panel.WEEK for i in range(WEEKS)]
-    pl.DataFrame([
-        (code, week, *rng.normal(20, 5, 4)) for code in (1, 2, 3, 4) for week in weeks
-    ], schema=["municipality", "week", "temperature", "minimum", "humidity", "rain"], orient="row").write_parquet(tmp_path / "climate.parquet")
+    touch = np.array([[0, 1, 0, 0], [1, 0, 1, 0], [0, 1, 0, 1], [0, 0, 1, 0]], float)
+    climate = {name: rng.normal(20, 5, (4, WEEKS)) for name in ("temperature", "minimum", "humidity", "rain")}
     pl.DataFrame({"known_on": [date(2009, 1, 10), date(2012, 1, 10)], "oni": [0.5, -1.0]}).write_parquet(tmp_path / "ocean.parquet")
     monkeypatch.setattr(panel, "CLEAN", tmp_path)
     counts = rng.poisson(20, (4, WEEKS)).astype(float)
-    return panel.Series(weeks, places, counts, counts.copy(), np.full((4, WEEKS), 1e5), WEEKS - 1, WEEKS - 13)
+    return panel.Series(weeks, places, counts, counts.copy(), np.full((4, WEEKS), 1e5), touch, climate, 0, WEEKS - 1, WEEKS - 13)
 
 
 SHARES = {2012: np.array([0.2, 0.8, 0.95] + [1.0] * 10)}
@@ -49,10 +48,8 @@ def test_features_do_not_see_later_weeks(series):
 
 def test_climate_does_not_see_later_weeks(series):
     before = panel.climate_features(series)
-    data = pl.read_parquet(panel.CLEAN / "climate.parquet")
-    later = pl.col("week") > series.weeks[NOW]
-    data.with_columns(pl.when(later).then(99.0).otherwise(pl.col(c)).alias(c) for c in ("temperature", "minimum", "humidity", "rain")
-                      ).write_parquet(panel.CLEAN / "climate.parquet")
+    for values in series.climate.values():
+        values[:, NOW + 1:] = 99
     after = panel.climate_features(series)
     for name in before:
         np.testing.assert_allclose(before[name][:, :NOW + 1], after[name][:, :NOW + 1], err_msg=name)
@@ -66,6 +63,13 @@ def test_newest_week_is_seen_incomplete_and_fills_up(series):
     assert 0.15 < first / total < 0.25
     assert 0.75 < second / total < 0.85
     assert (seen[:, 51:201, 1] >= seen[:, 50:200, 0]).all()
+
+
+def test_regions_add_up_their_municipalities(series):
+    region = panel.by_region(series)
+    np.testing.assert_allclose(region.signal, [series.signal[:2].sum(axis=0), series.signal[2:].sum(axis=0)])
+    np.testing.assert_allclose(region.population[:, 0], [2e5, 2e5])
+    assert region.touch.tolist() == [[0, 1], [1, 0]]
 
 
 def test_target_is_the_next_four_weeks(series):
@@ -90,6 +94,3 @@ def test_impossible_first_symptoms_use_the_notification():
         "entered": [date(2020, 4, 1), date(2024, 3, 6), date(2024, 3, 6)],
     })
     assert valid_dates(rows).collect()["onset"].to_list() == [date(2020, 3, 30), date(2024, 3, 1), date(2024, 3, 5)]
-
-
-assert CLEAN  # the real folder stays untouched: `series` points the panel elsewhere

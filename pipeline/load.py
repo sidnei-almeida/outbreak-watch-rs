@@ -18,7 +18,7 @@ from pipeline.sources import TODAY
 SCHEMA = Path(__file__).with_name("schema.sql")
 KEYS = {
     "municipalities": ["id"], "dengue_weekly": ["municipality", "week"],
-    "dengue_first_looks": ["seen_on", "municipality", "week"], "forecasts": ["last_week", "municipality"],
+    "dengue_first_looks": ["seen_on", "municipality", "week"], "forecasts": ["level", "id", "last_week"],
     "respiratory_weekly": ["municipality", "week", "virus"], "mpox_yearly": ["macroregion", "year"],
 }
 # These are kept as they were first written.
@@ -37,7 +37,7 @@ def tables() -> dict[str, pl.DataFrame]:
     places = places.join(people.select(pl.col("municipality").cast(pl.Int64).alias("id"), "population"), on="id")
     known = places["id"].cast(pl.Int32).implode()
 
-    alerts = notifications().filter(pl.col("cases") > 0).with_columns(pl.col("cases").cast(pl.Int32))
+    alerts = notifications().filter((pl.col("cases") > 0) & pl.col("municipality").is_in(known)).with_columns(pl.col("cases").cast(pl.Int32))
     probable = records().filter(pl.col("result") != "discarded").group_by("municipality", "week").agg(probable=pl.len().cast(pl.Int32))
     weekly = (
         alerts.rename({"cases": "notified"}).join(probable, on=["municipality", "week"], how="full", coalesce=True)
@@ -59,7 +59,10 @@ def tables() -> dict[str, pl.DataFrame]:
     )
     return {
         "municipalities": places, "dengue_weekly": weekly, "dengue_first_looks": looks,
-        "forecasts": pl.read_parquet(CLEAN / "forecast.parquet").drop("population"),
+        "forecasts": pl.concat([
+            pl.read_parquet(CLEAN / f"forecast-{name}.parquet").select(pl.lit(level).alias("level"), pl.all())
+            for name, level in (("municipalities", "municipality"), ("regions", "region"))
+        ]),
         "respiratory_weekly": breathing, "mpox_yearly": mpox,
     }
 

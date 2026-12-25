@@ -104,7 +104,7 @@ def climate(data: pl.DataFrame) -> pl.DataFrame:
         # The header has as many lines as the file needs, so the table starts at its own first line.
         days = pl.concat([
             pl.read_csv(io.StringIO(path.read_text().split("-END HEADER-\n")[1]), schema_overrides={variable: pl.Float64})
-            for path in sorted((RAW / "climate").glob(f"*-{variable}.csv"))
+            for path in sorted((RAW / "climate").glob(f"[0-9]*-{variable}.csv"))
         ]).filter(pl.col(variable) > MISSING + 1)
         days = days.with_columns(day=pl.date("YEAR", 1, 1) + pl.duration(days=pl.col("DOY") - 1))
         # A week with one or two missing days is still a fair average. With more, it is left out.
