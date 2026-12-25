@@ -6,8 +6,8 @@ import { regionOf, type Local } from "@/lib/local";
 import { lede } from "@/lib/lede";
 import { LONG, monthsOf } from "@/lib/months";
 import { DISEASES } from "@/lib/places";
-import { DISEASE, GRADE, heat, onScale, OVER, RISK, TONES, VIRUS } from "@/lib/scales";
-import { alertsOf, placesOf, skillOf, type Alert, type AllScores, type Grade, type Place } from "@/lib/situation";
+import { CALM_LINE, DISEASE, GRADE, heat, isCalm, onScale, OVER, RISK, TONES, VIRUS } from "@/lib/scales";
+import { isAlert, placesOf, signsOf, skillOf, type Alert, type AllScores, type Grade, type Place } from "@/lib/situation";
 import type { Course, Disease, Outlook, PlaceCourses, Snapshot, Virus } from "@/lib/types";
 import type { usePlace } from "@/lib/useAsked";
 import { Mark, Tallies } from "./Alerts";
@@ -165,12 +165,12 @@ function Wards({ data, own, waits, onOpen }: { data: Snapshot; /** Of the chosen
   );
 }
 
-type Region = { id: number; name: string; within: string; inside?: string[]; people: number; cells: { d: Disease; place: Place; alert?: Alert }[]; raised: Alert[]; sum: number };
+type Region = { id: number; name: string; within: string; inside?: string[]; people: number; cells: { d: Disease; place: Place; alert?: Alert; /** Past the limit, with a low forecast. */ note?: Alert }[]; raised: Alert[]; sum: number };
 /** Every region with its chance for each disease. The ones with more to worry about come first. */
 function regionsOf(data: Snapshot, scores: AllScores): Region[] {
   const by = DISEASES.map((d) => {
-    const alerts = new Map(alertsOf(data, d, "region", scores).filter((a) => a.place && a.level === "region").map((a) => [a.place!.id, a]));
-    return { d, of: new Map(placesOf(data, d, "region", scores).flatMap((p) => p.ids.map((id) => [id, { place: p, alert: alerts.get(p.id) }] as const))) };
+    const signs = new Map(signsOf(data, d, "region", scores).filter((a) => a.place).map((a) => [a.place!.id, a]));
+    return { d, of: new Map(placesOf(data, d, "region", scores).flatMap((p) => { const a = signs.get(p.id), said = a && isAlert(a); return p.ids.map((id) => [id, { place: p, alert: said ? a : undefined, note: said ? undefined : a }] as const); })) };
   });
   return data.regions.map((r) => {
     const cells = by.map(({ d, of }) => ({ d, ...of.get(r.id)! }));
@@ -187,8 +187,8 @@ function Together({ regions, place, onChoose }: { regions: Region[]; place: numb
     const { raised, cells } = owner.get(id)!;
     if (at < 0) return worstOf(raised) === "critical" ? OVER : HOW_MANY[Math.min(3, raised.length)];
     const { place, alert } = cells[at];
-    return alert && alert.grade !== "warning" ? OVER : heat(place.chance ?? 0);
-  }, [owner, at]);
+    return alert && alert.grade !== "warning" && !alert.town ? OVER : heat(place.chance ?? 0, isCalm(shown as Disease));
+  }, [owner, at, shown]);
   // Mpox is known by macroregion, so its mark goes on the largest region of each one, as on its own map.
   const flagged = useMemo(() => regions.map((r) => ({ r, alerts: r.cells.flatMap((c) => (c.alert && (at < 0 || c.d === shown) && (c.d !== "mpox" || c.place.ids[0] === r.id) ? [c.alert] : [])) })).filter((f) => f.alerts.length), [regions, at, shown]);
   const marks = useMemo(() => flagged.map(({ r, alerts }) => ({ id: r.id, grade: worstOf(alerts)!, name: r.name, note: worstOf(alerts) === "warning" ? undefined : list(alerts.filter((a) => a.grade !== "warning").map((a) => DISEASE[a.disease].name)) })), [flagged]);
@@ -200,7 +200,7 @@ function Together({ regions, place, onChoose }: { regions: Region[]; place: numb
   }, [owner, show, hide]);
   const most = regions.filter((r) => r.raised.length > 1).slice(0, LISTED);
   return (
-    <section className="stage map-panel" aria-label="Mapa de todas as doenças">
+    <section className="stage map-panel" aria-label="Mapa de todas as doenças" style={at >= 0 && isCalm(shown as Disease) ? { "--heat": CALM_LINE } as React.CSSProperties : undefined}>
       <header>
         <div><h2>{at < 0 ? "Doenças em alerta" : `${DISEASE[shown as Disease].name}, chance de ${DISEASE[shown as Disease].event}`}</h2><p>{at < 0 ? "Quantas das sete em cada região" : shown === "mpox" ? "Por macrorregião" : "Por região de saúde"}</p></div>
         <div className="tools"><Segmented label="Doença no mapa" value={shown} options={[["all", "Todas"], ...DISEASES.map((d) => [d, SHORT[d]] as [Disease, string])]} onChange={setShown} /></div>
@@ -236,11 +236,11 @@ function Regions({ regions, place, onChoose, onOpen }: { regions: Region[]; plac
               <li key={r.id} className={`area ${r.id === place ? "mine" : ""}`}>
                 <button type="button" className="name" aria-pressed={r.id === place} onClick={() => onChoose(r.id)} onPointerEnter={hide}><b>{r.name}</b><Tallies alerts={r.raised} /><small>{inside ?? <><em>{percent(top.place.chance ?? 0)}</em> {DISEASE[top.d].name}, a maior</>}</small></button>
                 <div className="lamps">
-                  {r.cells.map(({ d, place: p, alert }) => {
+                  {r.cells.map(({ d, place: p, alert, note }) => {
                     const chance = p.chance ?? 0;
                     return (
                       <button key={d} type="button" aria-label={`${DISEASE[d].name} em ${r.name}: ${p.chance === null ? "sem previsão" : percent(chance)}`} onClick={() => onOpen(d, r.id)}
-                        onPointerEnter={(e) => show(e, <><TipRows title={d === "mpox" ? `Mpox, macrorregião ${p.name}` : `${DISEASE[d].name}, ${r.name}`} rows={[[`chance de ${DISEASE[d].event}`, p.chance === null ? "–" : percent(chance)], ...(d === "mpox" ? [] : [["Casos em 4 semanas", count(p.tally[0])], ["Por 100 mil", decimal(per100k(p.tally[0], p.people))]] as [string, string][])]} />{alert && <p className="reason"><Mark grade={alert.grade} size={13} />{alert.reason}</p>}</>)}>
+                        onPointerEnter={(e) => show(e, <><TipRows title={d === "mpox" ? `Mpox, macrorregião ${p.name}` : `${DISEASE[d].name}, ${r.name}`} rows={[[`chance de ${DISEASE[d].event}`, p.chance === null ? "–" : percent(chance)], ...(d === "mpox" ? [] : [[d === "dengue" ? "Notificações em 4 semanas" : "Casos em 4 semanas", count(p.tally[0])], ["Por 100 mil", decimal(per100k(p.tally[0], p.people))]] as [string, string][])]} />{(alert ?? note) && <p className="reason"><Mark grade={(alert ?? note)!.grade} size={13} />{(alert ?? note)!.reason}</p>}</>)}>
                         <i className="lamp" style={{ "--part": `${Math.max(1, Math.round(onScale(chance) * 10)) * 10}%`, "--lit": alert ? GRADE[alert.grade].color : undefined } as React.CSSProperties} />{SHORT[d]}
                       </button>
                     );

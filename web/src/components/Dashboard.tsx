@@ -5,7 +5,7 @@ import { addDays, epiWeek, longDate } from "@/lib/format";
 import { lede, ledeOf } from "@/lib/lede";
 import { groundOf, isChosen, levelOf, localsOf } from "@/lib/local";
 import { DISEASE } from "@/lib/scales";
-import { allAlerts, alertsOf, type Alert, type AllScores } from "@/lib/situation";
+import { allSigns, sorted, type Alert, type AllScores } from "@/lib/situation";
 import { again, watchMouse } from "@/lib/rest";
 import { sweep, watchSpot } from "@/lib/sweep";
 import type { Disease, Level, Snapshot } from "@/lib/types";
@@ -65,7 +65,7 @@ export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores 
     return () => document.removeEventListener("keydown", key, true);
   }, [reading, read]);
   const about = <button type="button" className="about" aria-current={reading || undefined} onClick={read}>Como a previsão é feita</button>;
-  const alerts = useMemo(() => allAlerts(data, scores), [data, scores]);
+  const { alerts, notes } = useMemo(() => sorted(allSigns(data, scores)), [data, scores]);
   // Dengue is known by municipality and the others by region, so each one opens on the map that its forecast is for.
   const pick = useCallback((d: Disease) => move((old) => ({ view: old.view === "geral" || old.view === "metodo" ? "situacao" : old.view, disease: d, level: old.disease === d ? old.level : d === "dengue" ? "municipality" : "region" })), [move]);
   const go = useCallback((a: Alert) => move(() => ({ view: "situacao", disease: a.disease, level: a.level, place: a.place?.id ?? null })), [move]);
@@ -73,7 +73,7 @@ export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores 
   const locals = useMemo(() => (focus.place === null ? null : localsOf(data, scores, focus.place)), [data, scores, focus.place]), local = usePlace(focus.level, focus.place);
   const here = focus.place === null ? undefined : (focus.level === "region" ? data.regions : data.municipalities).find((p) => p.id === focus.place);
   const chip = here && <button type="button" className="here" aria-label={`Limpar o local, ${here.name}`} onClick={() => choose(null)}>{focus.level === "region" && <small>Região</small>}{here.name}<Icon name="close" size={1.4} /></button>;
-  const line = useMemo(() => (locals ? ledeOf(locals.find((l) => l.d === disease)!, epiWeek(data.diseases[disease].lastComplete).year) : lede(disease, data.diseases[disease].tally, alertsOf(data, disease, "municipality", scores))), [data, disease, scores, locals]);
+  const line = useMemo(() => (locals ? ledeOf(locals.find((l) => l.d === disease)!, epiWeek(data.diseases[disease].lastComplete).year) : lede(disease, data.diseases[disease].tally, alerts.filter((a) => a.disease === disease))), [data, disease, alerts, locals]);
   return (
     <div className="shell">
       <aside className="rail"><Pin on={`${view}${disease}`} />
@@ -91,7 +91,7 @@ export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores 
             : general ? <div><h1 key={view}>Geral</h1>{chip}<p>{here ? "As sete doenças neste lugar: como estão, quando costumam vir e a chance de cada uma." : "As sete doenças lado a lado: como estão, quando costumam vir e onde preocupam mais."}</p></div>
             : <div><h1 key={disease}>{DISEASE[disease].name}</h1>{chip}<span key={`${disease}${line.start}`} className={`trend ${line.way > 0 ? "up" : ""}`}>{line.way !== 0 && <Arrow up={line.way > 0} />}{line.start}</span><p>{line.text} {line.places}</p></div>}
           {!general && <nav className="views" aria-label="Telas">{VIEWS.map(([key, text, icon]) => <button key={key} type="button" aria-current={key === view ? "page" : undefined} onClick={() => change({ view: key })}><Icon name={icon} size={1.5} />{text}</button>)}<Pin on={view} /></nav>}
-          <AlertCenter alerts={alerts} onSelect={go} />
+          <AlertCenter alerts={alerts} notes={notes} onSelect={go} />
         </header>
         <div className="screen">
           {view === "situacao" && <Situation data={data} scores={scores} focus={focus} onFocus={change} onChoose={choose} />}

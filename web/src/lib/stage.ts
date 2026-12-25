@@ -18,7 +18,7 @@ type Dots = { array: WebGLVertexArrayObject; count: number; at: Ranges };
 
 const PITCH = 3.9, DEEPEST = 2, WAVES = 12, LEAN = 1.08, DIM = 0.25, HOVER = 0.3, CLOSEST = 7, HOME = { times: 1, x: 500, y: 480 };
 /** How far a wave goes, how often one leaves, and how long each still picture of it lasts: it moves by steps, as on a panel of lights. */
-const REACH: Record<Grade, number> = { critical: 104, serious: 76, warning: 40 }, BEAT = 80, EVERY: Record<Grade, number> = { critical: 2600, serious: 3800, warning: 3800 };
+const REACH: Record<Grade, number> = { critical: 104, serious: 76, warning: 40, past: 40 }, BEAT = 80, EVERY: Record<Grade, number> = { critical: 2600, serious: 3800, warning: 3800, past: 3800 };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, held = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 /** The point itself, and then the ones around it. */
@@ -152,7 +152,7 @@ export class Stage {
   /** The alert or the place under a point of the screen. A mark is easier to point at than the town under it. */
   find([x, y]: Point): number | null {
     if (!this.look || !this.cam.scale) return null;
-    const mark = this.sources.find((s) => !s.gone && Math.hypot(this.cam.x + s.at[0] * this.cam.scale - x, this.cam.y + s.at[1] * this.cam.scale - y) < 9 * this.unit);
+    const mark = this.sources.find((s) => !s.gone && Math.hypot(this.cam.x + s.at[0] * this.cam.scale - x, this.cam.y + s.at[1] * this.cam.scale - y) < (s.grade === "past" ? 4 : 9) * this.unit);
     if (mark) return mark.id;
     // Neighbours do not touch everywhere. Between two of them, it is the nearest one.
     const { level } = this.look, at = (dx: number, dy: number) => atlas()[level].shapes[shapeAt(level, (x + dx - this.cam.x) / this.cam.scale, (y + dy - this.cam.y) / this.cam.scale)]?.id;
@@ -215,8 +215,8 @@ export class Stage {
       const group = this.names.querySelector(`[data-id="${s.id}"]`);
       if (!group) return;
       const ways = [...group.querySelectorAll("[data-way]")], now = ways.findIndex((g) => g.hasAttribute("data-on")), wide = Math.max(s.name.length * size * 0.6, (s.note?.length ?? 0) * size * 0.52), tall = size * (s.note ? 2.5 : 1.3);
-      // On a phone only the serious ones have a name. The side a name already has is the first one tried.
-      const tries = width < 480 && s.grade === "warning" ? [] : [...(now >= 0 ? [now] : []), ...WAYS.keys()];
+      // On a phone only the serious ones have a name. After a season, hundreds of places can be past the limit without an alert, so those have one only when pointed at. The side a name already has is the first one tried.
+      const tries = (width < 480 && s.grade === "warning") || (s.grade === "past" && s.id !== this.lit) ? [] : [...(now >= 0 ? [now] : []), ...WAYS.keys()];
       const way = tries.find((w) => {
         const [far, dx, dy] = WAYS[w], x = spots[i][0] + dx * (LABEL.reach * far + LABEL.gap) * unit, y = spots[i][1] + dy * LABEL.reach * far * unit, left = dx > 0 ? x : x - wide, box: Box = [left - 7 * unit, y - size * 0.8, left + wide + 7 * unit, y - size * 0.8 + tall];
         if (left < 0 || left + wide > width || box[1] < 0 || box[3] > height || taken.some((other) => hit(box, other))) return false;
@@ -271,7 +271,7 @@ export class Stage {
     else if (this.waves().length && !this.soft && !calm && this.seen) this.timer = window.setTimeout(() => { this.timer = 0; this.wake(); }, BEAT - 8);
   };
   private tinted = false;
-  private waves() { return this.sources.filter((s) => (s.grade !== "warning" && s.order < 10) || s.id === this.lit).slice(0, WAVES); }
+  private waves() { return this.sources.filter((s) => s.grade !== "past" && ((s.grade !== "warning" && s.order < 10) || s.id === this.lit)).slice(0, WAVES); }
 
   // The drawing.
 

@@ -13,9 +13,12 @@ export function onScale(chance: number): number {
 export const TONES = Array.from({ length: 25 }, (_, n) => { if (n > 19) return C.red as string; const v = Math.round(46 + 209 * (n / 19) ** 1.1).toString(16); return `#${v}${v}${v}`; });
 /** A place that is already past the limit. */
 export const OVER: string = C.red;
-export const heat = (chance: number) => TONES[Math.min(24, Math.floor(onScale(chance) * 25))];
+/** Without the red, for what is never an emergency by itself. */
+export const CALM_TONES = TONES.map((c, n) => (n > 19 ? TONES[19] : c));
+export const heat = (chance: number, calm = false) => (calm ? CALM_TONES : TONES)[Math.min(24, Math.floor(onScale(chance) * 25))];
 /** The same colours along a line, for everything that fills up with a chance. */
-export const HEAT_LINE = `linear-gradient(90deg, ${TONES.map((c, i) => `${c} ${i * 4}% ${i * 4 + 4}%`).join(", ")})`;
+const line = (tones: string[]) => `linear-gradient(90deg, ${tones.map((c, i) => `${c} ${i * 4}% ${i * 4 + 4}%`).join(", ")})`;
+export const HEAT_LINE = line(TONES), CALM_LINE = line(CALM_TONES);
 
 /** Bands of chance. The words are ours; the study's page says so. */
 export const RISK = [
@@ -51,16 +54,18 @@ export function rateBands(values: number[]): { from: number; color: string; text
 }
 
 /** What a case is depends on where each disease is recorded, and what a forecast is about depends on how common it is. */
-type About = { name: string; counts: string; /** One, and many. */ cases: [string, string]; event: "surto" | "alta" | "caso novo"; /** The month that its seasons start in. */ season: 1 | 10; /** For diseases whose peaks would flatten every other year. */ log: boolean; /** The first year that says what is usual. */ usual?: number };
+type About = { name: string; counts: string; /** One, and many. */ cases: [string, string]; event: "surto" | "alta" | "caso novo"; /** The chance that is worth an alert. Lower ones came true too seldom in the test (research/alerts.md). */ alert: number; /** The month that its seasons start in. */ season: 1 | 10; /** For diseases whose peaks would flatten every other year. */ log: boolean; /** The first year that says what is usual. */ usual?: number };
 export const DISEASE: Record<Disease, About> = {
-  dengue: { name: "Dengue", counts: "Notificações", cases: ["caso provável", "casos prováveis"], event: "surto", season: 10, log: true },
-  covid: { name: "Covid", counts: "Internações e casos graves", cases: ["caso grave", "casos graves"], event: "alta", season: 1, log: true, /* The years of the pandemic are not. */ usual: 2023 },
-  mpox: { name: "Mpox", counts: "Casos confirmados", cases: ["caso confirmado", "casos confirmados"], event: "caso novo", season: 1, log: false },
-  influenza: { name: "Influenza", counts: "Internações e casos graves", cases: ["caso grave", "casos graves"], event: "alta", season: 1, log: false },
-  rsv: { name: "VSR", counts: "Internações e casos graves", cases: ["caso grave", "casos graves"], event: "alta", season: 1, log: false },
-  chikungunya: { name: "Chikungunya", counts: "Casos prováveis", cases: ["caso provável", "casos prováveis"], event: "alta", season: 10, log: false },
-  zika: { name: "Zika", counts: "Casos prováveis", cases: ["caso provável", "casos prováveis"], event: "caso novo", season: 10, log: false },
+  dengue: { name: "Dengue", counts: "Notificações", cases: ["caso provável", "casos prováveis"], event: "surto", alert: 0.2, season: 10, log: true },
+  covid: { name: "Covid", counts: "Internações e casos graves", cases: ["caso grave", "casos graves"], event: "alta", alert: 0.3, season: 1, log: true, /* The years of the pandemic are not. */ usual: 2023 },
+  mpox: { name: "Mpox", counts: "Casos confirmados", cases: ["caso confirmado", "casos confirmados"], event: "caso novo", alert: 0.2, season: 1, log: false },
+  influenza: { name: "Influenza", counts: "Internações e casos graves", cases: ["caso grave", "casos graves"], event: "alta", alert: 0.2, season: 1, log: false },
+  rsv: { name: "VSR", counts: "Internações e casos graves", cases: ["caso grave", "casos graves"], event: "alta", alert: 0.2, season: 1, log: false },
+  chikungunya: { name: "Chikungunya", counts: "Casos prováveis", cases: ["caso provável", "casos prováveis"], event: "alta", alert: 0.3, season: 10, log: false },
+  zika: { name: "Zika", counts: "Casos prováveis", cases: ["caso provável", "casos prováveis"], event: "caso novo", alert: 0.2, season: 10, log: false },
 };
+/** Where a single case is what is forecast. It is news, but not an emergency, so it is never red. */
+export const isCalm = (disease: Disease) => DISEASE[disease].event === "caso novo";
 /** In words, what has to happen in four weeks for a forecast to come true. */
 export function ruleText(disease: Disease, rule: { rate: number; cases: number }): string {
   const [one, cases] = DISEASE[disease].cases;
@@ -73,6 +78,8 @@ export const GRADE = {
   critical: { color: C.red, name: "Grave" },
   serious: { color: C.red, name: "Alerta" },
   warning: { color: C.white, name: "Atenção" },
+  /** Not an alert: the limit was passed, but the forecast does not expect that to last. */
+  past: { color: "#8f8f8f", name: "Passou do limite" },
 } as const;
 
 /** Monthly counts, from none to the most, with ink that can be read on each step. */

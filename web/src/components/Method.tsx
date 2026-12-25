@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { count, longDate } from "@/lib/format";
-import { DISEASE, RISK, ruleText } from "@/lib/scales";
+import { DISEASE, isCalm, RISK, ruleText } from "@/lib/scales";
 import { DISEASES } from "@/lib/places";
 import { ruleOf, skillOf, type AllScores } from "@/lib/situation";
 import type { Level, Snapshot } from "@/lib/types";
@@ -18,6 +18,7 @@ const SOURCES = [
   ["Casos respiratórios graves", "https://dadosabertos.saude.gov.br/dataset/srag-2019-a-2026"], ["Mpox", "https://dadosabertos.saude.gov.br/dataset/mpox"],
   ["População e mapas, IBGE", "https://servicodados.ibge.gov.br/api/docs"], ["Clima, NASA POWER", "https://power.larc.nasa.gov"],
 ];
+const HIGHER = DISEASES.filter((d) => DISEASE[d].alert === 0.3).map((d) => DISEASE[d].name.toLowerCase()).join(" e "), CALM = DISEASES.filter(isCalm).map((d) => DISEASE[d].name.toLowerCase()).join(" e ");
 const two = (value: number) => value.toFixed(2).replace(".", ",");
 
 export function Method({ scores, data }: { scores: AllScores; data: Snapshot }) {
@@ -51,10 +52,12 @@ export function Method({ scores, data }: { scores: AllScores; data: Snapshot }) 
           <p>Em cidades pequenas, um surto de dengue pode ser de seis casos, e muitas vezes não há nenhum antes. Na zika são tão poucos casos que a previsão pouco ajuda. A covid é difícil: as ondas mudam de época todo ano e os casos graves caem ano a ano. Nenhum modelo conhece campanhas de vacinação nem ações contra o mosquito. Isso pesa no VSR: desde dezembro de 2025 as gestantes são vacinadas, e os casos graves em bebês de até seis meses no estado caíram de 1.245 para 290 entre os primeiros semestres de 2025 e 2026.</p>
           <h3>Alertas</h3>
           <ul className="levels">
-            <li><Mark grade="critical" /><b>Grave</b><span>o limite já foi passado, com 10 casos ou mais em 4 semanas</span></li>
-            <li><Mark grade="serious" /><b>Alerta</b><span>limite passado com menos de 10 casos, ou chance de 50% ou mais</span></li>
-            <li><Mark grade="warning" /><b>Atenção</b><span>chance de 20% ou mais, ou casos que dobraram e são 10 ou mais</span></li>
+            <li><Mark grade="critical" /><b>Grave</b><span>já passou do limite, com 10 casos ou mais em 4 semanas, e a previsão é de continuar</span></li>
+            <li><Mark grade="serious" /><b>Alerta</b><span>o mesmo com menos de 10 casos, ou chance de 50% ou mais</span></li>
+            <li><Mark grade="warning" /><b>Atenção</b><span>chance de 20% ou mais ({HIGHER} pedem 30%), ou casos que dobraram no estado</span></li>
+            <li><Mark grade="past" /><b>Nota</b><span>passou do limite, mas a chance é menor que essa. Não conta como alerta</span></li>
           </ul>
+          <p>Todo alerta depende da previsão. No teste, das cidades que passaram do limite da dengue com chance abaixo de 20%, só 6 em cada 100 tiveram surto nas semanas previstas. Em {CALM} a previsão é de um único caso, por isso nunca ficam em vermelho.</p>
           <h3>Níveis de risco</h3>
           <ul className="levels">{RISK.map((r) => <li key={r.name}><i style={{ background: r.color }} /><b>{r.name}</b><span>{r.text}</span></li>)}</ul>
           <p>Os nomes dos níveis são deste estudo, não de um órgão de saúde.</p>

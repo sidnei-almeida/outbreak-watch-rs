@@ -1,5 +1,5 @@
 import { count, percent } from "@/lib/format";
-import { band, onScale, RISK, TONES } from "@/lib/scales";
+import { band, CALM_TONES, onScale, RISK, TONES } from "@/lib/scales";
 import { Glyph, Num } from "./Glyph";
 
 /** The mark as pixels, seven by seven: a ring that keeps watch, and the first case in it. */
@@ -22,8 +22,8 @@ export function Fact({ label, value, disc, wide, children }: { label: string; va
 }
 
 /** The chance on a round panel of lights. The ring around it fills up along the scale, in its colours. */
-export function Dial({ chance, label }: { chance: number; label: string }) {
-  return <Glyph across={37} text={percent(chance)} part={Math.max(0.02, onScale(chance))} tones={TONES} label={`${label}: ${percent(chance)}, ${band(RISK, chance).name.toLowerCase()}`} />;
+export function Dial({ chance, label, calm }: { chance: number; label: string; calm?: boolean }) {
+  return <Glyph across={37} text={percent(chance)} part={Math.max(0.02, onScale(chance))} tones={calm ? CALM_TONES : TONES} label={`${label}: ${percent(chance)}, ${band(RISK, chance).name.toLowerCase()}`} />;
 }
 
 /** A level as a row of small lights. A chance has the colours of the map. */

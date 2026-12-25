@@ -8,7 +8,7 @@ This is an independent study, not an official health alert.
 
 Choosing a town or region filters every chart, number and list, and the choice follows from one disease to the next.
 
-![Dengue now: the map as a panel of lights, with waves leaving the alerts, and every place in a block](docs/dashboard.png)
+![Covid now: the map as a panel of lights, with waves leaving the alerts, and every place in a block](docs/dashboard.png)
 
 ![Covid month by month, each light worth the same number of cases](docs/history.png)
 
@@ -27,7 +27,9 @@ Mpox is shown by macroregion and year, and by week only for the whole state. Wit
 
 For dengue, at least 100 probable cases per 100,000 people in four weeks, and at least five cases. The first number is where the Ministry of Health starts calling an incidence medium. The other diseases have no official limit, so theirs, in the second table below, are choices of this study.
 
-An alert is critical when a place is already past its limit with ten cases or more. It is serious when it is past the limit with fewer, or has a chance of 50% or more. It is a warning from a chance of 20%, or when ten cases or more are at least double the four weeks before. Mpox and zika, where the limit is a single case, never go above a warning.
+Every alert needs a forecast behind it. It is critical when a place is already past its limit with ten cases or more and is likely to stay there, which means a chance of 20% or more (30% for covid and chikungunya). It is serious when the same happens with fewer cases, or when the chance is 50% or more. It is a warning from that same 20% or 30%, or when the cases of the whole state double. Mpox and zika, where the limit is a single case, never go above a warning and are never red.
+
+A place past its limit with a lower chance only gets a grey note, outside the count. In past dengue seasons, 6 in 100 of those had an outbreak in the weeks ahead. How the rules were chosen is in [research/alerts.md](research/alerts.md).
 
 ## How well it works
 

@@ -1,6 +1,7 @@
-import { count, per100k, percent } from "./format";
+import { addWeeks, count, per100k, percent, span } from "./format";
+import { counted } from "./lede";
 import { DISEASES } from "./places";
-import { DISEASE } from "./scales";
+import { DISEASE, isCalm } from "./scales";
 import type { Base, Disease, Forecast, Level, OtherScores, Reasons, Scores, Snapshot, Tally } from "./types";
 
 /** A place as the screens show it, for one disease. Mpox has macroregions instead of regions, with counts by year. */
@@ -51,29 +52,56 @@ export function placesOf(data: Snapshot, disease: Disease, level: Level, scores:
   });
 }
 
-/** Critical is past the limit with ten cases or more. With fewer, or when it is likely to happen, it is serious. */
-export type Grade = "critical" | "serious" | "warning";
-export type Alert = { key: string; disease: Disease; grade: Grade; reason: string; /** Nothing for the whole state. */ place?: Place; level: Level };
-const ORDER: Record<Grade, number> = { critical: 0, serious: 1, warning: 2 };
+/**
+ * An alert needs a forecast behind it. Critical is past the limit with ten cases or more, and likely to stay there. With fewer cases, or more likely than not to get there, it is serious.
+ * A place past the limit with a low forecast is only noted: few of them went on (research/alerts.md).
+ */
+export type Grade = "critical" | "serious" | "warning" | "past";
+export type Alert = {
+  key: string; disease: Disease; grade: Grade; reason: string; /** The same in a few words. */ brief: string; level: Level;
+  /** Nothing for the whole state. */
+  place?: Place;
+  /** The municipality that puts its region in alert. */
+  town?: Place;
+};
+const ORDER: Record<Grade, number> = { critical: 0, serious: 1, warning: 2, past: 3 };
+const worstFirst = (a: Alert, b: Alert) => ORDER[a.grade] - ORDER[b.grade] || Number(!!a.place) - Number(!!b.place) || (b.place?.chance ?? 0) - (a.place?.chance ?? 0);
+export const isAlert = (a: Alert) => a.grade !== "past";
 
-/** A count that doubled, and is large enough for that to mean something. */
-const doubled = ([now, before]: Tally) => now >= 10 && now >= 2 * before;
-
-/** Dengue raises alerts by municipality or by region. The other diseases only have a forecast by region. */
-export function alertsOf(data: Snapshot, disease: Disease, level: Level, scores: AllScores): Alert[] {
-  const at: Level = disease === "dengue" ? level : "region", { event } = DISEASE[disease], out: Alert[] = [], { tally } = data.diseases[disease];
-  if (doubled(tally)) out.push({ key: disease, disease, grade: "warning", level: at, reason: `Casos no estado foram de ${count(tally[1])} para ${count(tally[0])} em 4 semanas` });
-  for (const place of placesOf(data, disease, at, scores)) {
-    const add = (grade: Grade, reason: string) => out.push({ key: `${disease}${place.id}`, disease, grade, reason, place, level: at }), [now, before] = place.tally, chance = place.chance ?? 0;
-    if (place.already && event !== "caso novo") add(now >= 10 ? "critical" : "serious", `Já em ${event}: ${count(now)} casos em 4 semanas`);
-    else if (chance >= 0.5 && event !== "caso novo") add("serious", `${percent(chance)} de chance de ${event}`);
-    else if (chance >= 0.2) add("warning", `${percent(chance)} de chance de ${event}`);
-    else if (doubled(place.tally)) add("warning", `Casos foram de ${count(before)} para ${count(now)} em 4 semanas`);
-  }
-  return out.sort((a, b) => ORDER[a.grade] - ORDER[b.grade] || Number(!!a.place) - Number(!!b.place) || (b.place?.chance ?? 0) - (a.place?.chance ?? 0));
+/** What each place of one level has to say about itself. */
+function own(data: Snapshot, disease: Disease, level: Level, scores: AllScores): Alert[] {
+  const { event, alert: enough } = DISEASE[disease], calm = isCalm(disease), first = addWeeks(data.diseases[disease].lastComplete, -3), [from, to] = span(first, 4).split(" – ");
+  return placesOf(data, disease, level, scores).flatMap((place): Alert[] => {
+    const say = (grade: Grade, reason: string, brief: string) => [{ key: `${disease}${place.id}`, disease, grade, reason, brief, place, level }], [now] = place.tally, chance = place.chance ?? 0, already = place.already && !calm, likely = `${percent(chance)} de chance`;
+    // The federal file can be too late for a forecast. What was counted still stands.
+    if (already && place.chance === null) return say(now >= 10 ? "critical" : "serious", `Já em ${event}: ${counted(disease, now)} de ${from} a ${to}`, `já em ${event}`);
+    if (already && chance >= enough) return say(now >= 10 ? "critical" : "serious", `Já em ${event}: ${counted(disease, now)} de ${from} a ${to}, e ${likely} de continuar`, `já em ${event}, ${likely}`);
+    if (chance >= 0.5 && !calm) return say("serious", `${likely} de ${event}`, likely);
+    if (chance >= enough) return say("warning", `${likely} de ${event}`, likely);
+    return already ? say("past", `Passou do limite entre ${from} e ${to}, mas a previsão é baixa`, counted(disease, now)) : [];
+  });
 }
 
-export const allAlerts = (data: Snapshot, scores: AllScores) => DISEASES.flatMap((d) => alertsOf(data, d, "municipality", scores));
+/** The alerts of one disease from the worst one, and then what is only noted. Dengue has them by municipality or by region, and the others by region. */
+export function signsOf(data: Snapshot, disease: Disease, level: Level, scores: AllScores): Alert[] {
+  const regions = own(data, disease, "region", scores), out: Alert[] = [], [now, before] = data.diseases[disease].tally;
+  // Only the state has enough cases for this to say something. In one place, cases that doubled seldom went on.
+  if (now >= 10 && now >= 2 * before) out.push({ key: disease, disease, grade: "warning", level: disease === "dengue" ? level : "region", reason: `Casos no estado foram de ${count(before)} para ${count(now)} em 4 semanas`, brief: `de ${count(before)} para ${count(now)}` });
+  if (disease !== "dengue") return [...out, ...regions].sort(worstFirst);
+  // Every screen counts the same alerts: a region answers for its municipalities, and one that is in alert by itself is on their map too.
+  const towns = own(data, disease, "municipality", scores).sort(worstFirst), worst = new Map(towns.filter(isAlert).reverse().map((a) => [a.place!.region, a]));
+  if (level === "municipality") return [...out, ...towns, ...regions.filter((a) => isAlert(a) && !worst.has(a.place!.id))].sort(worstFirst);
+  const said = new Map(regions.map((a) => [a.place!.id, a]));
+  for (const place of placesOf(data, disease, "region", scores)) {
+    const a = worst.get(place.id), mine = said.get(place.id);
+    if (a && (!mine || ORDER[a.grade] < ORDER[mine.grade])) said.set(place.id, { ...a, key: `${disease}${place.id}`, level, place, town: a.place, reason: `${a.place!.name}: ${a.reason[0].toLowerCase()}${a.reason.slice(1)}`, brief: `${a.place!.name}, ${a.brief}` });
+  }
+  return [...out, ...said.values()].sort(worstFirst);
+}
+/** Of every disease, each on the map that its forecast is for. */
+export const allSigns = (data: Snapshot, scores: AllScores) => DISEASES.flatMap((d) => signsOf(data, d, "municipality", scores));
+/** What counts as an alert, and what does not. */
+export const sorted = (signs: Alert[]) => ({ signs, alerts: signs.filter(isAlert), notes: signs.filter((a) => !isAlert(a)) });
 
 /** How much better than always saying the average, from 0 to 1. */
 export function skillOf(disease: Disease, scores: AllScores): { gain: number; name: "Boa" | "Razoável" | "Fraca" } {

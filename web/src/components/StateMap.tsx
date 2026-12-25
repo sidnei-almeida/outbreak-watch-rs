@@ -98,7 +98,7 @@ export const StateMap = memo(function StateMap({ label, level, color, group, sel
                 </g>
               );
             })}
-            <g className="mark" transform={`scale(${0.5 * unit})`}><rect x="-14" y="-14" width="28" height="28" rx="6" /><path d={SHAPES[flag.grade].edge} className="edge" /><path d={SHAPES[flag.grade].core} fill="#fff" /></g>
+            <g className="mark" transform={`scale(${(flag.grade === "past" ? 0.3 : 0.5) * unit})`}><rect x="-14" y="-14" width="28" height="28" rx="6" /><path d={SHAPES[flag.grade].edge} className="edge" /><path d={SHAPES[flag.grade].core} fill="#fff" /></g>
           </g>
         ))}
       </svg>

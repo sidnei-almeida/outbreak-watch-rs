@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { addWeeks, count, decimal, per100k, span } from "@/lib/format";
-import { band, DISEASE, RISK } from "@/lib/scales";
+import { band, DISEASE, isCalm, RISK } from "@/lib/scales";
 import type { Alert, Place } from "@/lib/situation";
 import type { Disease, Level, Outlook } from "@/lib/types";
 import { useWeekly } from "@/lib/useAsked";
@@ -35,10 +35,10 @@ export function Detail({ disease, level, place, outlook, alert, lead, onClear, o
       </header>
       {alert && <p className="alert"><Mark grade={alert.grade} size={16} />{alert.reason}</p>}
       <div className="reading">
-        {place.chance === null || !forecast ? <p className="none">Sem previsão: o arquivo do Ministério está atrasado demais.</p> : <figure className="lens"><Dial chance={place.chance} label={`Chance de ${event}`} /><figcaption><span>Chance de {event}{lent && " na região"}</span><b>{band(RISK, place.chance).name}</b><small>{span(forecast.first, 4)}</small></figcaption></figure>}
+        {place.chance === null || !forecast ? <p className="none">Sem previsão: o arquivo do Ministério está atrasado demais.</p> : <figure className="lens"><Dial chance={place.chance} label={`Chance de ${event}`} calm={isCalm(disease)} /><figcaption><span>Chance de {event}{lent && " na região"}</span><b>{band(RISK, place.chance).name}</b><small>{span(forecast.first, 4)}</small></figcaption></figure>}
         <dl>
           {rare ? years.slice(0, 3).map((y, i) => <div key={y} className={i ? "" : "first"}><dt>Casos em {y}</dt><dd>{i ? count(place.years![y]) : <Num>{count(place.years![y])}</Num>}</dd></div>) : <>
-            <div className="first"><dt>Casos, <span>{span(addWeeks(lastComplete, -3), 4)}</span></dt><dd><Num>{count(now)}</Num><Move now={now} before={before} /></dd></div>
+            <div className="first"><dt>{disease === "dengue" ? "Notificações" : "Casos"}, <span>{span(addWeeks(lastComplete, -3), 4)}</span></dt><dd><Num>{count(now)}</Num><Move now={now} before={before} /></dd></div>
             <div><dt>Por 100 mil hab.</dt><dd>{decimal(per100k(now, place.people))}</dd></div>
             <div><dt>Casos em 12 meses</dt><dd>{count(year)}</dd></div>
             <div><dt>Mortes em 12 meses</dt><dd>{count(deaths)}</dd></div>
