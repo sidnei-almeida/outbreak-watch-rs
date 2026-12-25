@@ -14,7 +14,7 @@
 **Where the next outbreaks may appear in Rio Grande do Sul, Brazil, from open public health data.**
 
 [![Dashboard](https://img.shields.io/badge/dashboard-live-d71921?style=flat-square&labelColor=000000)](https://outbreak-watch-rs.vercel.app)
-[![Tests](https://img.shields.io/github/actions/workflow/status/sidnei-almeida/outbreak-watch-rs/tests.yml?style=flat-square&label=tests&labelColor=000000&color=d71921)](https://github.com/sidnei-almeida/outbreak-watch-rs/actions/workflows/tests.yml)
+[![Tests](https://img.shields.io/github/actions/workflow/status/sidnei-almeida/outbreak-watch-rs/tests.yml?branch=main&style=flat-square&label=tests&labelColor=000000&color=d71921)](https://github.com/sidnei-almeida/outbreak-watch-rs/actions/workflows/tests.yml)
 [![Python](https://img.shields.io/badge/python-3.12+-d71921?style=flat-square&labelColor=000000)](pyproject.toml)
 [![Next.js](https://img.shields.io/badge/next.js-16-d71921?style=flat-square&labelColor=000000)](web)
 [![License](https://img.shields.io/badge/license-MIT-d71921?style=flat-square&labelColor=000000)](LICENSE)
