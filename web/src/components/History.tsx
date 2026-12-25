@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { scaleLinear } from "d3-scale";
-import { fit, shape, type Dot } from "@/lib/dots";
+import { fit, shape, type Dot, unlit } from "@/lib/dots";
 import { addDays, change, count, monthName, shortDate } from "@/lib/format";
 import { LEAST, monthsOf, turnsOf, usualFor, type Month } from "@/lib/months";
 import { band, DISEASE, heatBands, MOVE } from "@/lib/scales";
@@ -55,7 +55,7 @@ export function History({ data, scores, focus, onFocus }: { data: Snapshot; scor
             <div className="sheet" role="dialog" aria-label="Escolher o local">
               <div className="sheet-top"><Segmented label="Nível" value={level} options={[["region", "Regiões"], ["municipality", "Municípios"]]} onChange={(l: Level) => onFocus({ level: l, place: null })} /></div>
               <button type="button" className="whole" aria-pressed={!place} onClick={() => { onFocus({ place: null }); setOpen(false); }}><span>Rio Grande do Sul</span><span>{count(outlook.tally[2])}</span></button>
-              <Table key={`${disease}${level}`} rows={places} columns={COLUMNS} first="total" selected={place?.id ?? null} onSelect={(id) => { onFocus({ place: id }); setOpen(false); }} search="Buscar" />
+              <Table key={`${disease}${level}`} rows={places} columns={COLUMNS} first="total" selected={place?.id ?? null} onSelect={(id) => { onFocus({ place: id }); setOpen(false); }} />
             </div>
           )}
         </div>
@@ -85,9 +85,9 @@ function Now({ months, usual: all, since = 0, until }: { months: Month[]; usual:
   return (
     <dl className="facts">
       <Fact label="Último mês completo" value={count(last.cases)}>{capital(LONG[monthOf(last.key)])}{!open.whole && `, e mais ${count(open.cases)} até ${until}`}</Fact>
-      {before && <Fact label="Contra o mês anterior" value={<Move now={last.cases} before={before.cases} />}>Eram {count(before.cases)} em {long(before.key)}</Fact>}
-      {same && <Fact label="Contra um ano antes" value={<Move now={last.cases} before={same.cases} />}>Eram {count(same.cases)} em {long(same.key)}</Fact>}
-      <Fact label={`Comum para ${LONG[monthOf(last.key)]}`} value={usual === null ? "–" : count(usual)}>{usual === null ? "Faltam anos para comparar" : `De ${from} a ${year - 1}. Agora, ${last.cases > usual * 1.25 ? "acima" : last.cases < usual * 0.8 ? "abaixo" : "perto"}`}</Fact>
+      {before && <Fact label="Contra o mês anterior" value={<Move now={last.cases} before={before.cases} />}>Eram {count(before.cases)} em {short(before.key)}</Fact>}
+      {same && <Fact label="Contra um ano antes" value={<Move now={last.cases} before={same.cases} />}>Eram {count(same.cases)} em {short(same.key)}</Fact>}
+      <Fact label={`Comum para ${LONG[monthOf(last.key)]}`} value={usual === null ? "–" : count(usual)}>{usual === null ? "Faltam anos para comparar" : `${from} a ${year - 1}. Agora, ${last.cases > usual * 1.25 ? "acima" : last.cases < usual * 0.8 ? "abaixo" : "perto"}`}</Fact>
       <Fact label="Movimento" value={<span className="word">{turn?.open && <Arrow up={turn.up} size="0.6em" />}{!turn?.open ? "Estável" : turn.early ? (turn.up ? "Voltando a subir" : "Começando a cair") : turn.up ? "Subindo" : "Descendo"}</span>}>{turn ? turn.open ? `Desde ${short(turn.from.key)}: ${count(turn.from.cases)} → ${count(turn.to.cases)}` : `Desde ${long(turn.to.key)}` : "Nenhuma mudança clara"}</Fact>
     </dl>
   );
@@ -102,7 +102,7 @@ function MonthBars({ months, usual, last, label }: { months: Month[]; usual: Usu
   // Each dot is worth the same number of cases. The ones past what is usual for the month are lit.
   const plot = useMemo(() => {
     if (room <= 0 || ground <= m.top) return null;
-    const size = fit(most, step, ground - m.top, 2.9 * unit, 6 * unit), groups: Record<string, Dot[]> = { common: [], over: [], "common open": [], "over open": [] };
+    const size = fit(most, step, ground - m.top, 2.9 * unit, (most <= 24 ? 14 : 6) * unit), groups: Record<string, Dot[]> = { common: [], over: [], "common open": [], "over open": [] };
     shown.forEach((s, c) => {
       const normal = usual.get(s.key), wide = size.across * size.pitch, left = m.left + c * step + (step - wide) / 2 + size.pitch / 2;
       for (let k = 0; k * size.worth < s.cases; k++) {
@@ -110,7 +110,7 @@ function MonthBars({ months, usual, last, label }: { months: Month[]; usual: Usu
         groups[`${over ? "over" : "common"}${s.whole ? "" : " open"}`].push({ x: left + (k % size.across) * size.pitch, y: ground - (Math.floor(k / size.across) + 0.5) * size.rise, part: Math.min(1, s.cases / size.worth - k) });
       }
     });
-    return { ...size, groups: Object.entries(groups).map(([name, dots]) => ({ name, parts: shape(dots) })) };
+    return { ...size, off: unlit(size, most, shown.map((_, c) => m.left + (c + 0.5) * step), ground), groups: Object.entries(groups).map(([name, dots]) => ({ name, parts: shape(dots) })) };
   }, [shown, usual, most, step, room, ground, unit, m.left, m.top]);
   const y = (n: number) => ground - (n / plot!.worth / plot!.across) * plot!.rise;
   const turns = useMemo(() => turnsOf(months), [months]), place = new Map(shown.map((s, i) => [s.key, i])), centre = (key: string) => m.left + (place.get(key)! + 0.5) * step;
@@ -130,6 +130,7 @@ function MonthBars({ months, usual, last, label }: { months: Month[]; usual: Usu
           {scaleLinear([0, most], [0, 1]).ticks(3).filter((t) => t > 0 && Number.isInteger(t)).map((t) => <g key={t} className="grid"><line x1={m.left} x2={width - m.right} y1={y(t)} y2={y(t)} /><text x={m.left - 8 * unit} y={y(t)} dy="0.32em" textAnchor="end">{count(t)}</text></g>)}
           <line className="ground" x1={m.left} x2={width - m.right} y1={ground + 1} y2={ground + 1} />
           {over !== null && over < shown.length && <rect className="column" x={m.left + over * step} width={step} y={m.top - 10 * unit} height={height - m.top - 10 * unit} rx={3} />}
+          {plot.off && <path className="unlit" d={plot.off} strokeWidth={plot.pitch * 0.82} />}
           <g className="reveal" key={`${label}${last}`}>{plot.groups.map((g) => <g key={g.name} className={g.name}>{g.parts.map((p) => <path key={p.width} d={p.d} strokeWidth={p.width * plot.pitch * 0.82} />)}</g>)}</g>
           <path className="usual" d={steps} />
           {tops.map((t) => <text key={t.key} className="peak" x={Math.max(m.left + 14 * unit, Math.min(width - 24 * unit, centre(t.key)))} y={y(t.cases) - 7 * unit} textAnchor="middle">{count(t.cases)}</text>)}

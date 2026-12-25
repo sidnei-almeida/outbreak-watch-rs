@@ -7,6 +7,8 @@ import type { Base, Disease, Forecast, Level, OtherScores, Reasons, Scores, Snap
 export type Place = Base & {
   /** The shapes on the map that it stands for. */
   ids: number[];
+  /** The names of the places inside it, so that a search for a city finds what stands for it. */
+  inside?: string[];
   /** Only dengue has a forecast for a municipality. For the other diseases, this is the chance of its region. */
   chance: number | null;
   reasons: Reasons | null;
@@ -32,7 +34,7 @@ export function placesOf(data: Snapshot, disease: Disease, level: Level, scores:
       const regions = data.regions.filter((r) => r.macroregion === macroregion), largest = regions.reduce((a, b) => (b.people > a.people ? b : a));
       return {
         id: i + 1, name: macroregion, within: `${regions.length} regiões de saúde`, region: largest.id, macroregion, people: total(regions.map((r) => r.people)), altitude: null,
-        ids: [largest.id, ...regions.filter((r) => r !== largest).map((r) => r.id)], ...said(forecast?.region[largest.id]), tally: NONE, already: false, years,
+        ids: [largest.id, ...regions.filter((r) => r !== largest).map((r) => r.id)], inside: [...new Set([...data.municipalities.filter((p) => p.macroregion === macroregion), ...regions].map((p) => p.name))], ...said(forecast?.region[largest.id]), tally: NONE, already: false, years,
       };
     });
   }
@@ -45,7 +47,7 @@ export function placesOf(data: Snapshot, disease: Disease, level: Level, scores:
   const members = Map.groupBy(data.municipalities, (p) => p.region);
   return data.regions.map((r) => {
     const mine = members.get(r.id)!.map((p) => municipalities[p.id]).filter(Boolean), tally = NONE.map((_, i) => total(mine.map((t) => t[i]))) as Tally;
-    return { ...r, ids: [r.id], ...said(forecast?.region[r.id]), tally, already: already(tally, r.people) };
+    return { ...r, ids: [r.id], inside: members.get(r.id)!.map((p) => p.name), ...said(forecast?.region[r.id]), tally, already: already(tally, r.people) };
   });
 }
 

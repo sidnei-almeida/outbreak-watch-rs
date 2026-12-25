@@ -12,7 +12,7 @@ import { Num } from "./Glyph";
 import { Panel, Segmented, Slider, TipRows, useTip } from "./ui";
 
 type Film = { ids: number[]; weeks: string[]; chance: Uint8Array; truth: Uint8Array };
-const HAPPENED = OVER, QUIET = "#2c2828", MAP = { top: 54, bottom: 44, quick: true };
+const HAPPENED = OVER, QUIET = "#3a3a3a", MAP = { top: 54, bottom: 44, quick: true };
 const films = new Map<Disease, Film>();
 
 async function load(disease: Disease): Promise<Film> {
@@ -81,7 +81,7 @@ function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; s
         tools={<Segmented label="Temporada" value={String(season)} options={seasons.map((s) => [String(s), dengue ? `${s - 1}/${String(s).slice(2)}` : String(s)])} onChange={(s) => { setPlaying(false); const i = weeks.findIndex((w) => groupOf(w) === Number(s)); setAt(Math.min(weeks.length - 1, i + 20)); }} />}>
         <div className="player">
           <button type="button" className="play" aria-label={playing ? "Pausar" : "Reproduzir"} onClick={() => { if (!playing && at === weeks.length - 1) setAt(0); setPlaying(!playing); }}>
-            <Icon name={playing ? "pause" : "play"} size={2} />
+            <Icon name={playing ? "pause" : "play"} size={2.7} />
           </button>
           <div className="reel">
             <svg viewBox={`0 0 ${weeks.length} 40`} preserveAspectRatio="none" aria-hidden>

@@ -14,7 +14,7 @@ export function lede(disease: Disease, [now, before]: Tally, alerts: Alert[]): {
   const placed = alerts.filter((a) => a.place), over = placed.filter((a) => a.place!.already && DISEASE[disease].event !== "caso novo");
   const [one, many] = disease === "dengue" && placed.every((a) => a.level === "municipality") ? ["cidade", "cidades"] : [disease === "mpox" ? "macrorregião" : "região", disease === "mpox" ? "macrorregiões" : "regiões"];
   const places = over.length ? `${over.length} ${over.length === 1 ? one : many} já em ${DISEASE[disease].event}.` : placed.length ? `${placed.length} ${placed.length === 1 ? one : many} em alerta.` : "Nenhum lugar em alerta.";
-  if (!now && !before) return { way: 0, start: "Sem casos", text: "nas últimas oito semanas.", places };
+  if (!now && !before) return { way: 0, start: "Sem casos", text: "Nenhum registro nas últimas oito semanas.", places };
   const ratio = before ? now / before : Infinity, way = ratio >= 1.1 ? 1 : ratio <= 0.9 ? -1 : 0, start = way > 0 ? "Subindo" : way < 0 ? "Caindo" : "Estável";
   // A percentage of a handful of cases sounds larger than it is.
   if (Math.max(now, before) < 20 || !before) return { way, start, text: `${counted(disease, now)} em quatro semanas, contra ${count(before)} nas quatro anteriores.`, places };

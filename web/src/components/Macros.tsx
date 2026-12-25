@@ -1,41 +1,53 @@
 "use client";
 
+import { useState } from "react";
 import { count, percent } from "@/lib/format";
+import { onScale } from "@/lib/scales";
 import type { Grade, Place } from "@/lib/situation";
 import { Mark } from "./Alerts";
-import { onScale } from "@/lib/scales";
 import { Gauge } from "./brand";
+import { Num } from "./Glyph";
+import { Scroll } from "./Scroll";
+import { finder, match, Search, steps } from "./Table";
 
 const ACROSS = 6;
 
-/** So few places and cases that every case can be seen: one dot each, by year, in rows that share the height of the panel. */
+/** So few places and cases that every case can be seen: a block for each place, with a panel of lights for each year and one light for each case. The first one is wide, so seven fill eight. */
 export function Macros({ places, grades, year, selected, onSelect, plain }: { places: Place[]; grades?: Map<number, Grade>; /** The current one. */ year: number; selected?: number; onSelect?: (id: number) => void; /** Only the counts, without the chance. */ plain?: boolean }) {
   const chances = !plain && places.some((p) => p.chance !== null), years = [year - 2, year - 1, year], first = Math.min(...places.flatMap((p) => Object.keys(p.years ?? {}).map(Number)), year);
-  const since = (p: Place) => Object.values(p.years ?? {}).reduce((a, b) => a + b, 0), rows = [...places].sort((a, b) => (b.chance ?? 0) - (a.chance ?? 0));
+  const since = (p: Place) => Object.values(p.years ?? {}).reduce((a, b) => a + b, 0), rows = [...places].sort((a, b) => (chances ? (b.chance ?? 0) - (a.chance ?? 0) : since(b) - since(a)));
+  // Four rows of lights, or as many as the busiest year needs.
+  const down = Math.max(4, Math.ceil(Math.max(...places.flatMap((p) => years.map((y) => p.years?.[y] ?? 0))) / ACROSS)), at = (i: number) => ({ x: (i % ACROSS) * 9 + 1, y: (down - 1 - Math.floor(i / ACROSS)) * 9 + 1 });
+  const off = Array.from({ length: ACROSS * down }, (_, i) => `M${at(i).x} ${at(i).y}h7v7h-7z`).join("");
+  const [query, setQuery] = useState(""), found = new Map(rows.map((p) => [p.id, match(p, query)])), named = finder(query), hits = rows.filter((p) => found.get(p.id)).sort((a, b) => named(b) - named(a));
   return (
-    <div className={`macros ${chances ? "" : "plain"}`}>
-      <div className="macro-years" aria-hidden><span />{years.map((y) => <span key={y}>{y}</span>)}{chances && <span>Chance</span>}</div>
-      <ul>
-        {rows.map((p) => {
-          const body = (
-            <>
-              <span className="macro-name"><b>{p.name}</b><small>{count(since(p))} desde {first}</small></span>
-              {years.map((y) => {
-                const n = p.years?.[y] ?? 0;
-                return (
-                  <span key={y} className={`macro-cases ${y === year ? "now" : ""} ${n ? "" : "zero"}`}>
-                    {n > 0 && <svg viewBox={`0 0 ${Math.min(n, ACROSS) * 9} 36`} style={{ aspectRatio: `${Math.min(n, ACROSS) * 9} / 36` }} aria-hidden>{Array.from({ length: Math.min(n, ACROSS * 4) }, (_, i) => <rect key={i} x={1 + (i % ACROSS) * 9} y={28 - Math.floor(i / ACROSS) * 9} width="7" height="7" style={{ animationDelay: `${i * 22}ms` }} />)}</svg>}
-                    <b>{count(n)}</b>
-                  </span>
-                );
-              })}
-              {chances && <span className="macro-chance"><b>{grades?.has(p.id) && <Mark grade={grades.get(p.id)!} />}{percent(p.chance ?? 0)}</b><Gauge part={onScale(p.chance ?? 0)} steps={18} heat /></span>}
-            </>
-          );
-          const label = `${p.name}, ${p.chance === null ? "" : `chance de ${percent(p.chance)}, `}${years.map((y) => `${count(p.years?.[y] ?? 0)} em ${y}`).join(", ")}`;
-          return <li key={p.id}>{onSelect ? <button type="button" aria-label={label} aria-pressed={p.id === selected} onClick={() => onSelect(p.id)}>{body}</button> : <div>{body}</div>}</li>;
-        })}
-      </ul>
+    <div className="macros">
+      {onSelect && <Search value={query} onChange={setQuery} found={hits.length} of={rows.length} onEnter={() => { if (query && hits[0]) onSelect(hits[0].id); }} />}
+      <Scroll>
+        <ul className="tiles" onKeyDown={steps}>
+          {rows.map((p, k) => {
+            const body = (
+              <>
+                <b>{grades?.has(p.id) && <Mark grade={grades.get(p.id)!} size={11} />}<span>{p.name}</span></b>
+                {chances && <strong>{k ? percent(p.chance ?? 0) : <Num>{percent(p.chance ?? 0)}</Num>}</strong>}
+                <small>{found.get(p.id)?.inside ? `inclui ${found.get(p.id)!.inside}` : `${count(since(p))} desde ${first}`}</small>
+                <span className="cases">{years.map((y) => {
+                  const n = p.years?.[y] ?? 0;
+                  return (
+                    <span key={y} className={y === year ? "now" : ""}>
+                      <svg viewBox={`0 0 ${ACROSS * 9} ${down * 9}`} preserveAspectRatio="xMinYMax" aria-hidden><path d={off} />{Array.from({ length: n }, (_, i) => <rect key={i} {...at(i)} width="7" height="7" style={{ animationDelay: `${i * 22}ms` }} />)}</svg>
+                      <span><b>{count(n)}</b>{y}</span>
+                    </span>
+                  );
+                })}</span>
+                {chances && <Gauge part={onScale(p.chance ?? 0)} steps={k ? 40 : 90} heat />}
+              </>
+            );
+            const label = `${p.name}, ${p.chance === null ? "" : `chance de ${percent(p.chance)}, `}${years.map((y) => `${count(p.years?.[y] ?? 0)} em ${y}`).join(", ")}`;
+            return <li key={p.id} className={found.get(p.id) ? undefined : "off"}>{onSelect ? <button type="button" className="tile" aria-label={label} aria-pressed={p.id === selected} onClick={() => onSelect(p.id)}>{body}</button> : <div className="tile">{body}</div>}</li>;
+          })}
+        </ul>
+      </Scroll>
       <p className="aside">1 ponto = 1 caso. Por cidade ou por semana, tão poucos casos poderiam apontar uma pessoa.</p>
     </div>
   );

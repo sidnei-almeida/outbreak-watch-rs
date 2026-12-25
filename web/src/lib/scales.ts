@@ -6,15 +6,13 @@ const FROM = [0, 0.01, 0.05, 0.2, 0.5];
 /** Where a chance falls on the scale, from 0 to 1. Each band takes the same room, because the low ones are where most places are. */
 export function onScale(chance: number): number {
   const i = FROM.findLastIndex((from) => chance >= from), to = FROM[i + 1] ?? 1;
-  return (i + Math.min(1, (chance - FROM[i]) / (to - FROM[i]))) / FROM.length;
+  // Most of the state is under 1% most of the time, so what is small there takes more room.
+  return (i + Math.min(1, (chance - FROM[i]) / (to - FROM[i])) ** (i ? 1 : 0.6)) / FROM.length;
 }
-/** The colours of chance, in 25 lights: shades of one red, from a light that is almost off to the brightest one. */
-export const TONES = (() => {
-  const stops = ["#2c2828", "#5a1c1f", "#97191f", "#d71921", "#ff4337", "#ff9384"].map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
-  return Array.from({ length: 25 }, (_, n) => { const at = (n / 24) * 5, i = Math.min(4, Math.floor(at)); return `#${stops[i].map((v, c) => Math.round(v + (stops[i + 1][c] - v) * (at - i)).toString(16).padStart(2, "0")).join("")}`; });
-})();
+/** The colours of chance, in 25 lights: twenty greys, from a light that is almost off to white, and red from the point where it is more likely than not. */
+export const TONES = Array.from({ length: 25 }, (_, n) => { if (n > 19) return C.red as string; const v = Math.round(46 + 209 * (n / 19) ** 1.1).toString(16); return `#${v}${v}${v}`; });
 /** A place that is already past the limit. */
-export const OVER = TONES[22];
+export const OVER: string = C.red;
 export const heat = (chance: number) => TONES[Math.min(24, Math.floor(onScale(chance) * 25))];
 /** The same colours along a line, for everything that fills up with a chance. */
 export const HEAT_LINE = `linear-gradient(90deg, ${TONES.map((c, i) => `${c} ${i * 4}% ${i * 4 + 4}%`).join(", ")})`;
@@ -28,13 +26,13 @@ export const RISK = [
   { from: 0.5, color: TONES[22], name: "Muito alto", text: "mais de 50%" },
 ] as const;
 
-/** Cases per 100,000 people, in five of the same reds. */
+/** Cases per 100,000 people, in five of the same greys. */
 export const INCIDENCE = [
   { from: 0, color: TONES[0], text: "0" },
-  { from: 0.01, color: TONES[6], text: "até 10" },
-  { from: 10, color: TONES[11], text: "10 a 30" },
-  { from: 30, color: TONES[17], text: "30 a 100" },
-  { from: 100, color: TONES[24], text: "mais de 100" },
+  { from: 0.01, color: TONES[5], text: "até 10" },
+  { from: 10, color: TONES[10], text: "10 a 30" },
+  { from: 30, color: TONES[14], text: "30 a 100" },
+  { from: 100, color: TONES[19], text: "mais de 100" },
 ] as const;
 
 export function band<T extends { from: number }>(bands: readonly T[], value: number): T {
@@ -78,7 +76,7 @@ export const GRADE = {
 } as const;
 
 /** Monthly counts, from none to the most, with ink that can be read on each step. */
-const HEAT = ["#141212", "#2c1b1c", TONES[5], TONES[9], TONES[14], TONES[19], TONES[24]];
+const HEAT = ["#131313", "#262626", "#3b3b3b", "#565656", "#7d7d7d", "#b9b9b9", "#ffffff"];
 /** One epidemic can be a hundred times the usual, so the steps follow how the months rank, and the last ones are only for the peaks. */
 export function heatBands(values: number[]): { from: number; color: string; text: string; ink?: string }[] {
   const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);

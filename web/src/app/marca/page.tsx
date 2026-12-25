@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Mark } from "@/components/Alerts";
-import { ChanceBar, Confidence, Dial, Logo, MARK, Move } from "@/components/brand";
+import { Confidence, Dial, HeatRuler, Logo, MARK, Move } from "@/components/brand";
 import { ReasonDots } from "@/components/charts";
+import { Blocks, Controls } from "@/components/Controls";
 import { Glyph, Num } from "@/components/Glyph";
 import { Icon } from "@/components/Icon";
 import { Spread } from "@/components/Spread";
@@ -62,7 +63,8 @@ export default function Brand() {
 
       <section className="kit-pair">
         <div>
-          <div className="kit-text"><h2>A escala de risco</h2><p>O pixel vai acendendo com a chance. Só fica vermelho quando passa de 50%, ou quando o limite já foi passado.</p></div>
+          <div className="kit-text"><h2>A escala de risco</h2><p>São 25 luzes. Vinte tons de cinza vão do quase apagado ao branco, para que chances baixas também apareçam. O vermelho só entra acima de 50%, ou quando o limite já foi passado.</p></div>
+          <div className="kit-heat"><HeatRuler /></div>
           {[RISK, INCIDENCE].map((bands, k) => <ul key={k} className="kit-scale">{bands.map((b, i) => <li key={b.text}><i style={{ background: b.color }} /><b>{"name" in b ? b.name : b.text}</b><small>{"name" in b ? b.text : i ? "por 100 mil" : "casos"}</small></li>)}</ul>)}
         </div>
         <div>
@@ -82,14 +84,19 @@ export default function Brand() {
       </section>
 
       <section>
-        <div className="kit-text"><h2>As formas</h2><p>Os blocos são como os widgets de um celular: quadrados de canto redondo, pílulas e discos. Um deles, por tela, é claro.</p></div>
+        <div className="kit-text"><h2>As formas</h2><p>Blocos pretos de canto redondo, discos de pixels e linhas de luzes. Botões têm os cantos cortados em degraus, como se fossem feitos de pixels.</p></div>
         <div className="kit-parts">
           <figure className="pale"><figcaption>Disco de chance</figcaption><Dial chance={0.47} label="Exemplo" /></figure>
           <figure className="round"><Glyph text="14" across={21} label="14" /></figure>
-          <figure><figcaption>Chance em uma linha</figcaption><ul className="kit-list">{[0.003, 0.03, 0.12, 0.34, 0.71].map((c) => <li key={c}><ChanceBar chance={c} /></li>)}</ul></figure>
+          <figure><figcaption>Um lugar por bloco</figcaption><Blocks /></figure>
           <figure><figcaption>Variação e confiança</figcaption><ul className="kit-list"><li><Move now={18} before={9} /></li><li><Move now={6} before={11} /></li>{["Boa", "Razoável", "Fraca"].map((n) => <li key={n}><Confidence name={n} /></li>)}</ul></figure>
           <figure className="broad"><figcaption>O que pesa na previsão</figcaption><ReasonDots reasons={{ own_cases: 2.4, surroundings: 0.9, season: 1.4, history: -1.1, place: 0.1 }} /></figure>
         </div>
+      </section>
+
+      <section>
+        <div className="kit-text"><h2>Os controles</h2><p>Nada vem pronto do navegador. Busca, chaves, barra de rolagem e cursor são desenhados aqui, e estes funcionam.</p></div>
+        <Controls />
       </section>
 
       <section className="kit-pair kit-rules">

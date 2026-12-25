@@ -13,9 +13,15 @@ export function fit(most: number, step: number, height: number, small: number, l
       if (pitch > best.pitch) best = { across, pitch, rows };
     }
     // A few cases stand further apart, so that they still fill the room.
-    if (best.pitch >= Math.min(small, wide)) return { worth, across: best.across, pitch: best.pitch, rise: Math.min(height / best.rows, best.pitch * 3) };
+    if (best.pitch >= Math.min(small, wide)) return { worth, across: best.across, pitch: best.pitch, rise: Math.min(height / best.rows, best.pitch * 4.5) };
   }
   return { worth: UNITS.at(-1)!, across: 1, pitch: small, rise: small };
+}
+
+/** With one light for each case there is room for the ones that are off too, so that a chart of a few cases is a full panel and not an empty one. */
+export function unlit({ worth, across, rise }: { worth: number; across: number; rise: number }, most: number, xs: number[], ground: number): string {
+  if (worth > 1 || across > 1) return "";
+  return Array.from({ length: Math.ceil(most) }, (_, k) => { const y = (ground - (k + 0.5) * rise).toFixed(1); return xs.map((x) => `M${x.toFixed(1)} ${y}h0`).join(""); }).join("");
 }
 
 /** Many pixels as one shape: lines of no length with square ends. The browser draws thousands of them at once. */

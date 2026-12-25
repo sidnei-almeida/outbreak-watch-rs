@@ -2,7 +2,7 @@
 
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { scaleLinear, scaleLog, scaleSqrt } from "d3-scale";
-import { fit, shape, type Dot } from "@/lib/dots";
+import { fit, shape, type Dot, unlit } from "@/lib/dots";
 import { addWeeks, count, epiWeek, longDate, monthName, seasonOf, weeksBetween } from "@/lib/format";
 import { C } from "@/lib/palette";
 import { monthsOf } from "@/lib/months";
@@ -97,8 +97,8 @@ export function Columns({ first, series, under, weeks, complete, label, extra, n
     const up = starts.map((i) => series.map((s) => sum(s, i))), down = starts.map((i) => (under ? sum(under, i) : 0)), total = (v: number[]) => v.reduce((x, y) => x + y, 0);
     const highest = Math.max(...up.map(total), 1), lowest = Math.max(...down, 0), tall = height - m.top - m.bottom - (under ? 10 * unit : 0);
     const size = fit(highest + lowest, step, tall, 2.6 * unit, 5 * unit), base = height - m.bottom - (under ? (lowest / (highest + lowest)) * tall + 10 * unit : 0);
-    return { ...size, base, highest, lowest, starts, goal: [...up.flat(), ...down] };
-  }, [series, under, room, height, step, columns, group, from, length, unit, m.top, m.bottom]);
+    return { ...size, base, highest, lowest, starts, goal: [...up.flat(), ...down], off: under ? "" : unlit(size, highest, starts.map((_, c) => m.left + c * step + size.pitch / 2), base) };
+  }, [series, under, room, height, step, columns, group, from, length, unit, m.top, m.bottom, m.left]);
   const glide = useGlide(plot && plot.goal), paths = useMemo(() => {
     if (!plot || !glide) return [];
     const size = plot, { base, starts } = plot, many = series.length, up = starts.map((_, c) => glide.slice(c * many, (c + 1) * many)), down = glide.slice(starts.length * many), total = (v: number[]) => v.reduce((x, y) => x + y, 0);
@@ -138,6 +138,7 @@ export function Columns({ first, series, under, weeks, complete, label, extra, n
           {under && scaleLinear([0, plot.lowest], [0, 1]).ticks(2).filter((t) => t > 0 && Number.isInteger(t)).map((t) => { const y = plot.base + 8 * unit + (t / plot.worth / plot.across) * plot.rise; return <g key={-t} className="grid"><line x1={m.left} x2={width - m.right} y1={y} y2={y} /><text x={m.left - 8 * unit} y={y} dy="0.32em" textAnchor="end">{count(t)}</text></g>; })}
           <line className="ground" x1={m.left} x2={width - m.right} y1={plot.base + (under ? 4 * unit : 1)} y2={plot.base + (under ? 4 * unit : 1)} />
           {over !== null && <rect className="column" x={m.left + over * step - 1} width={Math.max(3, step)} y={m.top - 6} height={height - m.top - m.bottom + 6} />}
+          {plot.off && <path className="unlit" d={plot.off} strokeWidth={plot.pitch * 0.8} />}
           <g className="columns">{paths.map((p) => <g key={p.key} className={p.tone} stroke={p.color}>{p.parts.map((q) => <path key={q.width} d={q.d} strokeWidth={q.width * plot.pitch * 0.8} />)}</g>)}</g>
           {ticks.filter((t) => x(t.at) < clear).map((t) => <text key={t.at} className="tick" x={x(t.at)} y={height - 5}>{t.year}</text>)}
           <text className="worth" x={width - m.right} y={height - 5} textAnchor="end">{caption}</text>
@@ -171,7 +172,7 @@ export const YearClock = memo(function YearClock({ outlook, start, log, name: di
   const [box, { width, height, unit }] = useSize<HTMLDivElement>();
   const { show, hide, tip } = useTip(), [week, setWeek] = useState<number | null>(null);
   const { shown, now, largest, color, name } = useMemo(() => seasonsOf(outlook, start), [outlook, start]);
-  const side = Math.min(height, width * 0.6), middle = side / 2, outer = middle - 17 * unit, inner = outer * 0.3, shift = start === 10 ? 39 : 0, step = (outer - inner) / RAYS;
+  const side = Math.min(height, width * 0.6), middle = side / 2, outer = middle - 21 * unit, inner = outer * 0.3, shift = start === 10 ? 39 : 0, step = (outer - inner) / RAYS;
   const peak = Math.max(...shown.flatMap(([, v]) => v), 4), floor = peak > 9000 ? 10 : 1;
   const scale = log ? scaleLog([floor, peak], [1, RAYS]).clamp(true) : scaleSqrt([0, peak], [0, RAYS]);
   /** How many lights a count is worth. A single case still has one. */
@@ -190,7 +191,7 @@ export const YearClock = memo(function YearClock({ outlook, start, log, name: di
               const i = (Math.round(((Math.atan2(dy, dx) + Math.PI / 2 + 2 * Math.PI) / (2 * Math.PI)) * 52) + 52 - shift) % 52, rows = shown.filter(([, v]) => v[i] !== undefined).map(([s, v]): [string, string, string] => [name(s), count(v[i]), color(s)]).reverse();
               setWeek(i); show(e, <TipRows title={`${i + 1}ª semana ${start === 10 ? "da temporada" : "do ano"}`} rows={rows} />);
             }}>
-            {[0, 3, 6, 9].map((n) => { const a = (n / 12) * 2 * Math.PI - Math.PI / 2, r = outer + 9 * unit; return <text key={n} x={middle + r * Math.cos(a)} y={middle + r * Math.sin(a)} dy="0.34em" textAnchor="middle">{monthName(n)}</text>; })}
+            {[0, 3, 6, 9].map((n) => { const a = (n / 12) * 2 * Math.PI - Math.PI / 2, r = outer + 10 * unit; return <text key={n} x={middle + r * Math.cos(a)} y={middle + r * Math.sin(a)} dy="0.34em" textAnchor="middle">{monthName(n)}</text>; })}
             <g transform={`translate(${middle} ${middle})`} strokeDasharray={dash}>
               {Array.from({ length: 52 }, (_, i) => {
                 const mine = i <= last ? lights(current[i]) : 0, most = lights(top[i] ?? 0), past = lights(before[i] ?? 0);
@@ -238,14 +239,14 @@ export function Honesty({ bands }: { bands: { said: number; happened: number; ex
   );
 }
 
-const TEN = 20;
-/** Of every twenty first outbreaks, how many had a warning, by how early it came. */
+const FIFTY = 50;
+/** Of every fifty first outbreaks, how many had a warning, by how early it came. */
 export function LeadDots({ lead }: { lead: { weeks: number; warned: number }[] }) {
   return (
     <ul className="lead">
       {lead.map((l) => {
-        const lit = Math.round(l.warned * TEN), d = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `M${8 + ((from + i) % 10) * 16} ${8 + Math.floor((from + i) / 10) * 16}h0`).join("");
-        return <li key={l.weeks}><div><Num>{`${Math.round(l.warned * 100)}%`}</Num><span>{l.weeks === 1 ? "1 semana antes" : `${l.weeks} semanas antes`}</span></div><svg viewBox="0 0 160 32" role="img" aria-label={`${lit} de cada ${TEN}`}><path d={d(lit, TEN)} className="off" /><path d={d(0, lit)} className="on" /></svg></li>;
+        const lit = Math.round(l.warned * FIFTY), d = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `M${8 + ((from + i) % 25) * 16} ${8 + Math.floor((from + i) / 25) * 16}h0`).join("");
+        return <li key={l.weeks}><div><Num>{`${Math.round(l.warned * 100)}%`}</Num><span>{l.weeks === 1 ? "1 semana antes" : `${l.weeks} semanas antes`}</span></div><svg viewBox="0 0 400 32" role="img" aria-label={`${lit} de cada ${FIFTY}`}><path d={d(lit, FIFTY)} className="off" /><path d={d(0, lit)} className="on" /></svg></li>;
       })}
     </ul>
   );

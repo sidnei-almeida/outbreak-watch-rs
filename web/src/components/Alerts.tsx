@@ -38,7 +38,7 @@ export function DiseaseList({ data, disease, alerts, onSelect }: { data: Snapsho
           <button key={d} type="button" aria-pressed={d === disease} onClick={() => onSelect(d)}>
             <span className="state">{worst ? <Mark grade={worst} size={11} /> : <i />}</span>
             <span className="term">{DISEASE[d].name}</span><small>{mine.length ? `${mine.length} ${mine.length === 1 ? "alerta" : "alertas"}` : "Sem alertas"}</small>
-            <Spark values={state.cases.slice(0, end).slice(-26)} whole width={52} height={20} />
+            <Spark values={state.cases.slice(0, end).slice(-26)} whole width={44} height={20} />
             <b>{count(now)}</b><Move now={now} before={before} />
           </button>
         );

@@ -30,11 +30,6 @@ export function Gauge({ part, steps, heat }: { part: number; steps: number; heat
   return <i className={`gauge ${heat ? "heat" : ""}`} style={{ "--steps": steps, "--part": `${(Math.max(1, Math.round(part * steps)) / steps) * 100}%` } as React.CSSProperties} aria-hidden />;
 }
 
-/** A chance inside a row. */
-export function ChanceBar({ chance }: { chance: number }) {
-  return <span className="chance-bar"><Gauge part={onScale(chance)} steps={20} heat />{percent(chance)}</span>;
-}
-
 /** The colours of a map or a table as one ruler, in place of a legend. */
 export function Ruler({ items, dots }: { items: readonly { color: string; text: string }[]; /** Pixels with their text beside them, as on the map. */ dots?: boolean }) {
   return <ul className={`ruler ${dots ? "dots" : ""}`}>{items.map((i) => <li key={i.text}><i style={{ background: i.color }} />{i.text}</li>)}</ul>;

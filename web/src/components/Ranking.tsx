@@ -1,27 +1,65 @@
 "use client";
 
-import { memo, useCallback, useMemo } from "react";
-import { count } from "@/lib/format";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { count, percent } from "@/lib/format";
+import { onScale } from "@/lib/scales";
 import type { Grade, Place } from "@/lib/situation";
 import { Mark } from "./Alerts";
-import { ChanceBar, Move } from "./brand";
-import { Table, type Column } from "./Table";
+import { Gauge, Move } from "./brand";
+import { Scroll } from "./Scroll";
+import { finder, match, Search, steps } from "./Table";
+import { Panel, Segmented } from "./ui";
 
 /** Growth, for sorting: from nothing to something is the largest there is. */
 export const growth = (now: number, before: number) => (before ? now / before : now ? Infinity : 0);
 
-export const Ranking = memo(function Ranking({ places, grades, chance, selected, onSelect }: {
-  places: Place[]; /** The alert of each place, by its id. */ grades: Map<number, Grade>; /** The title of the chance column. */ chance: string;
-  selected: number | null; onSelect: (id: number) => void;
+type Order = "chance" | "cases" | "moved" | "name";
+const VALUE: Record<Exclude<Order, "name">, (p: Place) => number> = { chance: (p) => p.chance ?? -1, cases: (p) => p.tally[0], moved: (p) => growth(p.tally[0], p.tally[1]) };
+
+type TileProps = { place: Place; grade?: Grade; /** The city inside it that the search found. */ inside?: string; on: boolean; /** The chance is the one of its region. */ lent?: boolean; onSelect: (id: number) => void };
+/** One place in a block: who it is, how likely, how many cases and where they are going. Choosing one draws two blocks again, not all 497. */
+export const Tile = memo(function Tile({ place: p, grade, inside, on, lent, onSelect }: TileProps) {
+  const [now, before] = p.tally;
+  return (
+    <button type="button" className="tile" aria-pressed={on} onClick={() => onSelect(p.id)}>
+      <b>{grade && <Mark grade={grade} size={11} />}<span>{p.name}</span></b>
+      <strong>{lent && <i>região </i>}{p.chance === null ? "–" : percent(p.chance)}</strong>
+      <small>{inside ? `inclui ${inside}` : p.within.replace("Região de ", "")}</small>
+      <em>{now || before ? <>{count(now)} {now === 1 ? "caso" : "casos"}<Move now={now} before={before} /></> : "sem casos"}</em>
+      <Gauge part={onScale(p.chance ?? 0)} steps={40} heat />
+    </button>
+  );
+});
+
+/** Every place in blocks, two to a line where they fit. Searchable, in four orders, and in step with what is chosen on the map. */
+export const Ranking = memo(function Ranking({ title, note, places, grades, lent, selected, onSelect }: {
+  title: string; note: string; places: Place[]; /** The alert of each place, by its id. */ grades: Map<number, Grade>; lent: boolean; selected: number | null; onSelect: (id: number) => void;
 }) {
-  const columns = useMemo<Column<Place>[]>(() => {
-    const said: Column<Place> = { key: "chance", title: chance, value: (p) => p.chance ?? -1, cell: (p) => (p.chance === null ? "–" : <ChanceBar chance={p.chance} />) };
-    return [
-      said,
-      { key: "cases", title: "Casos", value: (p) => p.tally[0], cell: (p) => count(p.tally[0]) },
-      { key: "moved", title: "Variação", value: (p) => growth(p.tally[0], p.tally[1]), cell: (p) => <Move now={p.tally[0]} before={p.tally[1]} /> },
-    ];
-  }, [chance]);
-  const mark = useCallback((p: Place) => grades.has(p.id) && <Mark grade={grades.get(p.id)!} size={13} />, [grades]);
-  return <Table rows={places} columns={columns} first={places.length > 30 && chance !== "Chance" ? "cases" : "chance"} selected={selected} onSelect={onSelect} mark={mark} search={places.length > 30 ? "Buscar município ou região" : undefined} />;
+  const [query, setQuery] = useState(""), [order, setOrder] = useState<Order>(lent ? "cases" : "chance"), list = useRef<HTMLDivElement>(null);
+  const shown = useMemo(() => {
+    const named = finder(query), byName = (a: Place, b: Place) => a.name.localeCompare(b.name, "pt-BR"), value = order === "name" ? null : VALUE[order];
+    return places.filter((p) => match(p, query)).sort((a, b) => {
+      if (named(a) !== named(b)) return named(b) - named(a);
+      const x = value?.(a) ?? 0, y = value?.(b) ?? 0;
+      return x !== y ? y - x : (value && (VALUE.chance(b) - VALUE.chance(a) || VALUE.cases(b) - VALUE.cases(a))) || byName(a, b);
+    });
+  }, [places, query, order]);
+  // A click on the map brings its block into view.
+  useEffect(() => {
+    const box = list.current, tile = box?.querySelector<HTMLElement>(`[data-row="${selected}"]`);
+    if (!tile || !box || (tile.offsetTop >= box.scrollTop && tile.offsetTop + tile.offsetHeight <= box.scrollTop + box.clientHeight)) return;
+    const top = Math.max(0, tile.offsetTop - box.clientHeight / 2);
+    // Gliding past hundreds of places takes over a second, so only a short way glides.
+    box.scrollTo({ top, behavior: Math.abs(top - box.scrollTop) < box.clientHeight * 2 ? "smooth" : "instant" });
+  }, [selected]);
+  return (
+    <Panel title={title} className="ranking" note={note}>
+      <Search value={query} onChange={setQuery} found={shown.length} of={places.length} onEnter={() => { if (query && shown[0]) onSelect(shown[0].id); }} />
+      <Segmented label="Ordem" value={order} options={[["chance", lent ? "Chance da região" : "Chance"], ["cases", "Casos"], ["moved", "Variação"], ["name", "A a Z"]]} onChange={(o) => { setOrder(o); list.current?.scrollTo({ top: 0 }); }} />
+      <Scroll view={list}>
+        <ul className="tiles" onKeyDown={steps}>{shown.map((p) => <li key={p.id} data-row={p.id}><Tile place={p} grade={grades.get(p.id)} inside={match(p, query)?.inside} on={p.id === selected} lent={lent} onSelect={onSelect} /></li>)}</ul>
+        {!shown.length && <p className="empty">Nenhum local com esse nome.</p>}
+      </Scroll>
+    </Panel>
+  );
 });

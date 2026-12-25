@@ -24,8 +24,10 @@ export function Detail({ disease, level, place, outlook, alert, lead, onClear, o
   const [now, before, year, , deaths] = place.tally, years = Object.keys(place.years ?? {}).map(Number).sort((a, b) => b - a);
   // Only dengue has a forecast smaller than a region.
   const lent = level === "municipality" && disease !== "dengue";
+  // Few cases need few rows of dots. What the chart leaves goes to the months.
+  const most = Math.max(1, ...(course?.cases.slice(-Number(range)) ?? []));
   return (
-    <section className={`panel detail ${alert?.grade ?? ""}`} aria-label="Local selecionado"><Scroll>
+    <section className={`panel detail ${alert?.grade ?? ""}`} style={{ "--most": most } as React.CSSProperties} aria-label="Local selecionado"><Scroll>
       <header className="who">
         <div>{lead && <span className="lead">{lead}</span>}<h2>{place.name}</h2><p>{level === "region" && !rare && "Região de saúde "}{place.within}, {count(place.people)} hab.</p></div>
         <div className="acts">
@@ -38,7 +40,7 @@ export function Detail({ disease, level, place, outlook, alert, lead, onClear, o
         {place.chance === null || !forecast ? <p className="none">Sem previsão: o arquivo do Ministério está atrasado demais.</p> : <figure className="lens"><Dial chance={place.chance} label={`Chance de ${event}`} /><figcaption><span>Chance de {event}{lent && " na região"}</span><b>{band(RISK, place.chance).name}</b><small>{span(forecast.first, 4)}</small></figcaption></figure>}
         <dl>
           {rare ? years.slice(0, 3).map((y, i) => <div key={y} className={i ? "" : "first"}><dt>Casos em {y}</dt><dd>{i ? count(place.years![y]) : <Num>{count(place.years![y])}</Num>}</dd></div>) : <>
-            <div className="first"><dt>Casos, {span(addWeeks(lastComplete, -3), 4)}</dt><dd><Num>{count(now)}</Num><Move now={now} before={before} /></dd></div>
+            <div className="first"><dt>Casos, <span>{span(addWeeks(lastComplete, -3), 4)}</span></dt><dd><Num>{count(now)}</Num><Move now={now} before={before} /></dd></div>
             <div><dt>Por 100 mil hab.</dt><dd>{decimal(per100k(now, place.people))}</dd></div>
             <div><dt>Casos em 12 meses</dt><dd>{count(year)}</dd></div>
             <div><dt>Mortes em 12 meses</dt><dd>{count(deaths)}</dd></div>

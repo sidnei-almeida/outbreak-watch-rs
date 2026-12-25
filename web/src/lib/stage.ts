@@ -16,7 +16,7 @@ type Lift = { shapes: number[]; box: Box; pivot: Point; up: number };
 type Source = Flag & { at: Point; order: number; /** How strong it is, and how far it reaches, on the way to what they should be. */ power: number; reach: number; gone: boolean };
 type Dots = { array: WebGLVertexArrayObject; count: number; at: Ranges };
 
-const PITCH = 3.9, DEEPEST = 2, WAVES = 12, LEAN = 1.08, DIM = 0.4, HOVER = 0.3, CLOSEST = 7, HOME = { times: 1, x: 500, y: 480 };
+const PITCH = 3.9, DEEPEST = 2, WAVES = 12, LEAN = 1.08, DIM = 0.25, HOVER = 0.3, CLOSEST = 7, HOME = { times: 1, x: 500, y: 480 };
 /** How far a wave goes, how often one leaves, and how long each still picture of it lasts: it moves by steps, as on a panel of lights. */
 const REACH: Record<Grade, number> = { critical: 104, serious: 76, warning: 40 }, BEAT = 80, EVERY: Record<Grade, number> = { critical: 2600, serious: 3800, warning: 3800 };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, held = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
@@ -47,15 +47,16 @@ const SOURCES = {
     void main() { vec2 a = place(p.xy), b = place(p.zw), d = b - a; float len = max(length(d), 1e-4), r = wide / 2. + 1.; d /= len; vec2 e = vec2(gl_VertexID < 2 ? -r : len + r, (gl_VertexID & 1) == 0 ? -r : r); q = vec3(e, len); gl_Position = clip(a + d * e.x + vec2(-d.y, d.x) * e.y); }`,
     `${INK} in vec3 q; uniform vec4 ink; uniform float wide, ratio; void main() { o = ink * clamp((wide / 2. - length(vec2(q.x - clamp(q.x, 0., q.z), q.y))) * ratio + .5, 0., 1.); }`],
   // Each pixel asks how far it is from the front of every wave, so the waves cost nothing outside the graphics card.
-  dots: [`${PLACE} in vec3 p; uniform sampler2D tint; uniform vec2 size; uniform float light, edge; uniform int count; uniform vec4 source[${WAVES}]; uniform vec2 beat[${WAVES}]; uniform float band; out vec3 c; out float r; out vec2 cut;
+  dots: [`${PLACE} in vec3 p; uniform sampler2D tint; uniform vec2 size; uniform float light, edge, top; uniform int count; uniform vec4 source[${WAVES}]; uniform vec2 beat[${WAVES}]; uniform float band; out vec3 c; out float r; out vec2 cut;
     void main() {
       float sides = floor(fract(p.z) * 4. + .5); vec4 k = texelFetch(tint, ivec2(int(p.z), 0), 0); vec2 at = place(p.xy); float lit = 0.;
       for (int i = 0; i < count; i++) { float far = distance(at, source[i].xy); if (far < source[i].z) for (int w = 0; w < 2; w++) lit = max(lit, max(0., 1. - abs(far - beat[i][w] * source[i].z) / band) * (1. - beat[i][w]) * source[i].w); }
       lit = min(1., ceil(lit * 4.) / 4.);
-      r = size.x / 2. * size.y;
+      // Over the chosen place only the wave is drawn, and its pixels grow with it instead of mixing with the colour below.
+      r = size.x / 2. * size.y * (top > 0. ? lit : 1.);
       cut = vec2(mod(sides, 2.), floor(sides / 2.)) * edge * r;
-      c = mix(k.rgb * light, vec3(1., .42, .37), lit);
-      gl_Position = clip(at); gl_PointSize = 2. * (r * ratio + 1.);
+      c = mix(k.rgb * light, vec3(.92, .13, .16), top > 0. ? 1. : lit);
+      gl_Position = top > 0. && lit <= 0. ? vec4(2., 2., 0., 1.) : clip(at); gl_PointSize = 2. * (r * ratio + 1.);
     }`, `${INK} in vec3 c; in float r; in vec2 cut; uniform float ratio;
     void main() { vec2 d = (gl_PointCoord - .5) * 2. * (r * ratio + 1.), far = max(-d, d + cut * ratio); o = vec4(c, 1.) * clamp(r * ratio - max(far.x, far.y) + .5, 0., 1.); }`],
 };
@@ -349,8 +350,8 @@ export class Stage {
     const waves = this.waves(), where = new Float32Array(WAVES * 4), beat = new Float32Array(WAVES * 2);
     waves.forEach((s, i) => { where.set([cam.x + s.at[0] * cam.scale, cam.y + s.at[1] * cam.scale, s.reach * unit, Math.min(1, s.power)], i * 4); for (const w of [0, 1]) beat[i * 2 + w] = this.still.matches || this.soft ? 0.45 + w * 0.3 : (Math.floor(now / BEAT) * BEAT / EVERY[s.grade] + w / 2 + s.order * 0.37) % 1; });
     const seen = (s: number) => { const b = shapes[s].box; return cam.x + b[2] * cam.scale > 0 && cam.x + b[0] * cam.scale < width && cam.y + b[3] * cam.scale > 0 && cam.y + b[1] * cam.scale < height; };
-    const dots = () => {
-      const at = pen("dots"); over(); gl.bindTexture(gl.TEXTURE_2D, card.tint); gl.uniform1i(at.count, waves.length); gl.uniform1f(at.light, 1 - DIM * focus); gl.uniform1f(at.band, 9 * unit); gl.uniform1f(at.edge, 0.62 * held(1 - (cam.scale / base - 1.15) / 0.5, 0, 1));
+    const dots = (only?: number[]) => {
+      const at = pen("dots"); over(); gl.uniform1f(at.top, only ? 1 : 0); gl.bindTexture(gl.TEXTURE_2D, card.tint); gl.uniform1i(at.count, waves.length); gl.uniform1f(at.light, 1 - DIM * focus); gl.uniform1f(at.band, 9 * unit); gl.uniform1f(at.edge, 0.62 * held(1 - (cam.scale / base - 1.15) / 0.5, 0, 1));
       if (at.source) gl.uniform4fv(at.source, where); if (at.beat) gl.uniform2fv(at.beat, beat);
       const put = ({ array, count, at: ranges }: Dots, grow: number, all: boolean) => {
         if (grow < 0.03 || !count) return;
@@ -358,11 +359,12 @@ export class Stage {
         if (all) return gl.drawArrays(gl.POINTS, 0, count);
         let start = 0, many = 0;
         const flush = () => { if (many) gl.drawArrays(gl.POINTS, start, many); many = 0; };
-        for (const s of shapes.keys()) { const [from, n] = ranges[s]; if (!n || !seen(s)) continue; if (start + many !== from) { flush(); start = from; } many += n; }
+        for (const s of only ?? shapes.keys()) { const [from, n] = ranges[s]; if (!n || !seen(s)) continue; if (start + many !== from) { flush(); start = from; } many += n; }
         flush();
       };
-      for (let d = 0; d < depth; d++) put(this.grid(card, level, d), grown, d < 2);
-      if (young > 0) put(this.grid(card, level, depth), young, depth < 2);
+      for (let d = 0; d < depth; d++) put(this.grid(card, level, d), grown, d < 2 && !only);
+      if (young > 0) put(this.grid(card, level, depth), young, depth < 2 && !only);
+      if (only) return;
       const fading = grown * Math.max(0, 1 - young); put(this.single(card, level, 1), depth > 1 ? 0 : fading, true); put(this.single(card, level, 2), depth > 1 ? fading : grown, true);
     };
 
@@ -373,10 +375,11 @@ export class Stage {
     // From close, the pixels are small enough for the true borders to be drawn over them.
     const shown = held((cam.scale / base - 1.3) / 1.2, 0, 1);
     if (shown) line(sheet.edges, 1.6, ground, shown, false);
-    // The chosen place comes a little to the front, in one clean colour.
+    // The chosen place comes a little to the front, in one clean colour, and the waves of the alerts pass over it.
     for (const it of [...this.lifts.values()].sort((a, b) => a.up - b.up)) {
       lift = [...it.pivot, 1 + held((9 * unit) / (Math.max(it.box[2] - it.box[0], it.box[3] - it.box[1]) * cam.scale), 0.025, 0.3) * held((it.up - HOVER) / (1 - HOVER), 0, 1)];
-      face(rgb(C.white), it.up, it.shapes);
+      face(rgb(C.yellow), it.up, it.shapes);
+      if (waves.length) dots(it.shapes);
     }
   }
   /** For a browser without WebGL: the same map with whole places instead of dots. */
@@ -387,6 +390,6 @@ export class Stage {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.canvas.width, this.canvas.height); ctx.setTransform(ratio * cam.scale, 0, 0, ratio * cam.scale, ratio * cam.x, ratio * cam.y); ctx.lineJoin = "round";
     shapes.forEach(({ path }, i) => { ctx.fillStyle = `rgb(${[0, 1, 2].map((c) => Math.round(fade.now[i * 4 + c])).join()})`; ctx.fill(path); });
     ctx.strokeStyle = C.black; ctx.lineWidth = 0.7 / cam.scale; for (const { path } of shapes) ctx.stroke(path);
-    ctx.fillStyle = C.white; for (const s of shapes) if (chosen.includes(s.id)) ctx.fill(s.path);
+    ctx.fillStyle = C.yellow; for (const s of shapes) if (chosen.includes(s.id)) ctx.fill(s.path);
   }
 }
