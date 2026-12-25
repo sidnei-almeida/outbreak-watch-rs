@@ -125,7 +125,8 @@ def probable(data: pl.LazyFrame, discarded: str) -> pl.LazyFrame:
     here = code("ID_MN_RESI").str.starts_with(STATE_CODE)
     return valid_dates(data.filter(here & (code("CLASSI_FIN").fill_null("") != discarded)).select(
         municipality=code("ID_MN_RESI").str.slice(0, 6).cast(pl.Int32),
-        onset=as_date("DT_SIN_PRI"), notified=as_date("DT_NOTIFIC"), entered=pl.lit(None, pl.Date), died=code("EVOLUCAO") == "2",
+        onset=as_date("DT_SIN_PRI"), notified=as_date("DT_NOTIFIC"), died=code("EVOLUCAO") == "2",
+        entered=as_date("DT_DIGITA") if "DT_DIGITA" in data.collect_schema() else pl.lit(None, pl.Date),
     ))
 
 

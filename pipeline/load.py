@@ -21,10 +21,10 @@ KEYS = {
     "dengue_first_looks": ["seen_on", "municipality", "week"], "forecasts": ["level", "id", "last_week"],
     "respiratory_weekly": ["municipality", "week", "virus"], "mpox_yearly": ["macroregion", "year"], "mpox_weekly": ["week"],
     "counted_weekly": ["municipality", "week", "disease"], "sources": ["disease"],
-    "region_forecasts": ["disease", "region_id", "first_week"],
+    "disease_forecasts": ["disease", "region_id", "first_week"],
 }
 # These are kept as they were first written.
-DIARIES = {"dengue_first_looks", "forecasts", "region_forecasts"}
+DIARIES = {"dengue_first_looks", "forecasts", "disease_forecasts"}
 # Fewer cases than this share of the last load means a broken source, not a correction.
 MIN_KEPT = 0.95
 
@@ -71,7 +71,7 @@ def tables() -> dict[str, pl.DataFrame]:
             pl.read_parquet(CLEAN / f"forecast-{name}.parquet").select(pl.lit(level).alias("level"), pl.all())
             for name, level in (("municipalities", "municipality"), ("regions", "region"))
         ]),
-        "region_forecasts": pl.read_parquet(CLEAN / "forecast-rsv.parquet"),
+        "disease_forecasts": pl.read_parquet(CLEAN / "forecast-others.parquet"),
         "respiratory_weekly": breathing, "mpox_yearly": mpox,
         "mpox_weekly": confirmed.group_by(week_of("onset").alias("week")).agg(cases=pl.len(), deaths=pl.col("died").fill_null(False).sum()),
         "counted_weekly": counted,

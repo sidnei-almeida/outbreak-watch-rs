@@ -52,13 +52,18 @@ create table if not exists forecasts (
 );
 
 -- Diseases other than dengue: the chance of a busy month, by region, for the four weeks that start in `first_week`.
--- Kept as published, for the same reason.
-create table if not exists region_forecasts (
-    disease    text not null,
-    region_id  integer not null,
-    first_week date not null,
-    chance     real not null check (chance between 0 and 1),
-    made_at    timestamptz not null default now(),
+-- Kept as published, for the same reason. For mpox, every region of a macroregion has the same numbers.
+create table if not exists disease_forecasts (
+    disease           text not null,
+    region_id         integer not null,
+    first_week        date not null,
+    chance            real not null check (chance between 0 and 1),
+    from_own_cases    real not null,
+    from_surroundings real not null,
+    from_season       real not null,
+    from_history      real not null,
+    from_place        real not null,
+    made_at           timestamptz not null default now(),
     primary key (disease, region_id, first_week)
 );
 
