@@ -10,9 +10,12 @@ const slab = Bitter({ variable: "--font-slab", subsets: ["latin"] });
 const sans = Geist({ variable: "--font-sans", subsets: ["latin"] });
 const mono = Geist_Mono({ variable: "--font-mono", subsets: ["latin"] });
 
+const title = "Outbreak Watch RS", description = "Previsão, alertas e histórico mês a mês de sete doenças no Rio Grande do Sul, com dados públicos de saúde.";
 export const metadata: Metadata = {
-  title: "Outbreak Watch RS",
-  description: "Previsão, alertas e histórico mês a mês de sete doenças no Rio Grande do Sul, com dados públicos de saúde.",
+  metadataBase: new URL("https://outbreak-watch-rs.vercel.app"),
+  title,
+  description,
+  openGraph: { title, description, url: "/", siteName: title, locale: "pt_BR", type: "website" },
   // The page is already dark; this keeps the Dark Reader extension from recolouring it.
   other: { "darkreader-lock": "true" },
 };

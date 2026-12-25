@@ -1,3 +1,5 @@
+<img src="docs/banner.webp" alt="Rio Grande do Sul as a relief woven from white threads, with a single peak lit in amber" width="100%">
+
 # Outbreak Watch RS
 
 Where the next outbreaks may appear in Rio Grande do Sul, Brazil, from open public health data. Seven diseases, each with a forecast for four weeks, alerts on the map, and every month since the first record: dengue by municipality (497) and health region (30), and covid, mpox, influenza, RSV, chikungunya and zika by region.
