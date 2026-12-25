@@ -1,0 +1,23 @@
+import { count } from "./format";
+import { DISEASE } from "./scales";
+import type { Alert } from "./situation";
+import type { Disease, Tally } from "./types";
+
+const COUNTED: Record<Disease, [string, string]> = {
+  dengue: ["notificação", "notificações"], covid: ["caso grave", "casos graves"], mpox: ["caso confirmado", "casos confirmados"], influenza: ["caso grave", "casos graves"],
+  rsv: ["caso grave", "casos graves"], chikungunya: ["caso provável", "casos prováveis"], zika: ["caso provável", "casos prováveis"],
+};
+export const counted = (disease: Disease, n: number) => `${count(n)} ${COUNTED[disease][n === 1 ? 0 : 1]}`;
+
+/** The state of a disease in one sentence: the count, how it moved, and where it is already high. */
+export function lede(disease: Disease, [now, before]: Tally, alerts: Alert[]): { way: -1 | 0 | 1; start: string; text: string; places: string } {
+  const placed = alerts.filter((a) => a.place), over = placed.filter((a) => a.place!.already && DISEASE[disease].event !== "caso novo");
+  const [one, many] = disease === "dengue" && placed.every((a) => a.level === "municipality") ? ["cidade", "cidades"] : [disease === "mpox" ? "macrorregião" : "região", disease === "mpox" ? "macrorregiões" : "regiões"];
+  const places = over.length ? `${over.length} ${over.length === 1 ? one : many} já em ${DISEASE[disease].event}.` : placed.length ? `${placed.length} ${placed.length === 1 ? one : many} em alerta.` : "Nenhum lugar em alerta.";
+  if (!now && !before) return { way: 0, start: "Sem casos", text: "nas últimas oito semanas.", places };
+  const ratio = before ? now / before : Infinity, way = ratio >= 1.1 ? 1 : ratio <= 0.9 ? -1 : 0, start = way > 0 ? "Subindo" : way < 0 ? "Caindo" : "Estável";
+  // A percentage of a handful of cases sounds larger than it is.
+  if (Math.max(now, before) < 20 || !before) return { way, start, text: `${counted(disease, now)} em quatro semanas, contra ${count(before)} nas quatro anteriores.`, places };
+  const against = way === 0 ? "quase o mesmo que nas quatro anteriores" : ratio >= 3 ? `${ratio.toFixed(1).replace(".", ",").replace(",0", "")} vezes as quatro anteriores` : `${Math.round(Math.abs(ratio - 1) * 100)}% ${way > 0 ? "a mais" : "a menos"} que nas quatro anteriores`;
+  return { way, start, text: `${counted(disease, now)} em quatro semanas, ${against}.`, places };
+}

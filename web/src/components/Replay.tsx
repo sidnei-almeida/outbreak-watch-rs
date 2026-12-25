@@ -6,10 +6,11 @@ import { band, DISEASE, RISK } from "@/lib/scales";
 import type { AllScores } from "@/lib/situation";
 import type { Disease, Snapshot } from "@/lib/types";
 import { StateMap } from "./StateMap";
-import { Legend, Panel, Segmented, Slider, TipRows, useTip } from "./ui";
+import { onScale, Ruler } from "./brand";
+import { Panel, Segmented, Slider, TipRows, useTip } from "./ui";
 
 type Film = { ids: number[]; weeks: string[]; chance: Uint8Array; truth: Uint8Array };
-const HAPPENED = "#f08672", QUIET = "#1b2229";
+const HAPPENED = "#ff835c", QUIET = "#434347", MAP = { top: 30, bottom: 34, quick: true };
 const films = new Map<Disease, Film>();
 
 async function load(disease: Disease): Promise<Film> {
@@ -32,7 +33,7 @@ export function Replay({ data, scores, disease }: { data: Snapshot; scores: AllS
 }
 
 function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; scores: AllScores; disease: Disease }) {
-  const dengue = disease === "dengue", level = dengue ? "municipality" : "region", { name, event } = DISEASE[disease], had = event === "caso novo" ? "Teve caso" : `Teve ${event}`, none = event === "caso novo" ? "Sem caso" : `Sem ${event}`;
+  const dengue = disease === "dengue", level = dengue ? "municipality" : "region", { event } = DISEASE[disease], had = event === "caso novo" ? "Teve caso" : `Teve ${event}`, none = event === "caso novo" ? "Sem caso" : `Sem ${event}`;
   // The other diseases' files end three weeks before they can be read, so their forecasts start later.
   const gap = dengue ? 1 : 4, groupOf = useCallback((week: string) => (dengue ? seasonOf(week) : epiWeek(week).year), [dengue]);
   const { ids, weeks, chance, truth } = film, size = ids.length;
@@ -54,6 +55,7 @@ function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; s
   const said = useCallback((id: number) => chance[at * size + place.get(id)!] / 250, [chance, at, size, place]);
   const was = useCallback((id: number) => truth[at * size + place.get(id)!] === 1, [truth, at, size, place]);
   const saidColor = useCallback((id: number) => band(RISK, said(id)).color, [said]);
+  const saidWeight = useCallback((id: number) => onScale(said(id)), [said]), wasWeight = useCallback((id: number) => (was(id) ? 0.9 : 0), [was]);
   const wasColor = useCallback((id: number) => (was(id) ? HAPPENED : QUIET), [was]);
   const hover = useCallback((e: React.PointerEvent, id: number | null) => {
     if (!id) return hide();
@@ -66,11 +68,13 @@ function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; s
   const precision = dengue ? scores.dengue.municipality.all.methods[scores.dengue.municipality.method].precision : scores.others[disease].methods.model.precision;
   return (
     <div className="replay">
-      <Panel title={`${name}: o que a previsão dizia`} note={`Com os dados disponíveis em ${longDate(addDays(weeks[at], 6))}`}>
-        <div className="map-box"><StateMap label="Chance prevista naquela semana" level={level} color={saidColor} onHover={hover} /><Legend items={RISK.map((b) => ({ color: b.color, text: b.text }))} /></div>
+      <Panel title="O que a previsão dizia" className="stage" note={`Com os dados disponíveis em ${longDate(addDays(weeks[at], 6))}`}>
+        <div className="map-box"><StateMap label="Chance prevista naquela semana" level={level} color={saidColor} weight={saidWeight} onHover={hover} {...MAP} /></div>
+        <footer><Ruler dots items={RISK} /></footer>
       </Panel>
-      <Panel title={`${name}: o que aconteceu`} note={`Entre ${span(addWeeks(weeks[at], gap), 4).replace(" – ", " e ")}`}>
-        <div className="map-box"><StateMap label={`Lugares: ${had.toLowerCase()}`} level={level} color={wasColor} onHover={hover} /><Legend items={[{ color: HAPPENED, text: had }, { color: QUIET, text: none }]} /></div>
+      <Panel title="O que aconteceu" className="stage" note={`Entre ${span(addWeeks(weeks[at], gap), 4).replace(" – ", " e ")}`}>
+        <div className="map-box"><StateMap label={`Lugares: ${had.toLowerCase()}`} level={level} color={wasColor} weight={wasWeight} onHover={hover} {...MAP} /></div>
+        <footer><Ruler dots items={[{ color: QUIET, text: none }, { color: HAPPENED, text: had }]} /></footer>
       </Panel>
       <Panel title="Linha do tempo" className="timeline" note={`${dengue ? "Municípios" : "Regiões"} com ${event}, semana a semana`}
         tools={<Segmented label="Temporada" value={String(season)} options={seasons.map((s) => [String(s), dengue ? `${s - 1}/${String(s).slice(2)}` : String(s)])} onChange={(s) => { setPlaying(false); const i = weeks.findIndex((w) => groupOf(w) === Number(s)); setAt(Math.min(weeks.length - 1, i + 20)); }} />}>
@@ -91,7 +95,7 @@ function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; s
             <div><dt>Sem esse aviso</dt><dd>{count(happened - hit)}</dd></div>
           </dl>
         </div>
-        <p className="aside">{dengue ? "Cada temporada" : "Cada ano"} foi previst{dengue ? "a" : "o"} por um modelo treinado só com o que veio antes. Precisão média de {decimalScore(precision)}, contra {decimalScore(simple)} da melhor regra simples.</p>
+        <p className="aside">{dengue ? "Cada temporada foi prevista por um modelo treinado só com as anteriores." : "Cada semana foi prevista por um modelo treinado só com o que se sabia até ali."} Precisão média de {decimalScore(precision)}, contra {decimalScore(simple)} da melhor regra simples.</p>
       </Panel>
       {tip}
     </div>

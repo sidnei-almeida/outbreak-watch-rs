@@ -1,55 +1,53 @@
 "use client";
 
 import { useState } from "react";
-import { addWeeks, change, count, decimal, per100k, percent, span } from "@/lib/format";
-import { band, DISEASE, RISK } from "@/lib/scales";
+import { addWeeks, count, decimal, per100k, span } from "@/lib/format";
+import { C } from "@/lib/palette";
+import { DISEASE } from "@/lib/scales";
 import type { Alert, Place } from "@/lib/situation";
 import type { Disease, Level, Outlook } from "@/lib/types";
 import { useWeekly } from "@/lib/useWeekly";
 import { Mark } from "./Alerts";
-import { Columns, ReasonBars } from "./charts";
+import { Dial, Move } from "./brand";
+import { Columns, ReasonDots } from "./charts";
 import { Segmented } from "./ui";
 
 export const titleOf = (place: Place, disease: Disease, level: Level) => (level === "region" && disease !== "mpox" ? `Região de ${place.name}` : place.name);
 
-export function Detail({ disease, level, place, outlook, alert }: { disease: Disease; level: Level; place: Place; outlook: Outlook; alert?: Alert }) {
+export function Detail({ disease, level, place, outlook, alert, onMonths }: { disease: Disease; level: Level; place: Place; outlook: Outlook; alert?: Alert; onMonths: () => void }) {
   const rare = disease === "mpox", { forecast, lastComplete } = outlook, { event, name } = DISEASE[disease];
   const weekly = useWeekly(disease, level, rare ? null : place.id), course = rare ? outlook.state : weekly.course;
   const [range, setRange] = useState<"104" | "9999">("104");
-  const [now, before, year, , deaths] = place.tally, risk = band(RISK, place.chance ?? 0), years = Object.keys(place.years ?? {}).map(Number).sort((a, b) => b - a);
+  const [now, before, year, , deaths] = place.tally, years = Object.keys(place.years ?? {}).map(Number).sort((a, b) => b - a);
   // Only dengue has a forecast smaller than a region.
   const lent = level === "municipality" && disease !== "dengue";
   return (
-    <div className="detail">
-      <div className="who">
-        <div>
-          <h3>{titleOf(place, disease, level)}</h3>
-          <p>{place.within} · {count(place.people)} hab.{place.altitude !== null && ` · ${count(place.altitude)} m`}</p>
-        </div>
-      </div>
-      {alert && <p className={`alert ${alert.grade}`}><Mark grade={alert.grade} size={16} />{alert.reason}</p>}
-      <div className="figure">
-        {place.chance === null || !forecast
-          ? <><div><strong className="none">Sem previsão</strong></div><p>O arquivo do Ministério está atrasado demais</p></>
-          : <><div><strong>{percent(place.chance)}</strong><span><i style={{ background: risk.color }} />{risk.name}</span></div>
-            <p>Chance de {event}{lent && " na região"}, {span(forecast.first, 4).replace(" – ", " a ")}</p></>}
+    <section className={`panel detail ${alert?.grade ?? ""}`} aria-label="Local selecionado">
+      <header className="who">
+        <div><h2>{titleOf(place, disease, level)}</h2><p>{place.within}, {count(place.people)} hab.</p></div>
+        <button type="button" className="go" onClick={onMonths}>Mês a mês<svg width="7" height="11" viewBox="0 0 7 11" fill="none" stroke="currentColor" strokeWidth="1.600" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m1.200 1.200 4.300 4.300-4.300 4.300" /></svg></button>
+      </header>
+      {alert && <p className="alert"><Mark grade={alert.grade} size={16} />{alert.reason}</p>}
+      <div className="reading">
+        {place.chance === null || !forecast ? <p className="none">Sem previsão: o arquivo do Ministério está atrasado demais.</p> : <Dial chance={place.chance} label={`Chance de ${event}`} />}
         <dl>
+          {place.chance !== null && forecast && <div className="when"><dt>Chance de {event}{lent && " na região"}</dt><dd>{span(forecast.first, 4)}</dd></div>}
           {rare ? years.slice(0, 3).map((y) => <div key={y}><dt>Casos em {y}</dt><dd>{count(place.years![y])}</dd></div>) : <>
-            <div><dt>Casos, {span(addWeeks(lastComplete, -3), 4)}</dt><dd>{count(now)}<small>{change(now, before).text}</small></dd></div>
-            <div><dt>Por 100 mil hab.</dt><dd>{decimal(per100k(now, place.people))}</dd></div>
+            <div><dt>Casos, {span(addWeeks(lastComplete, -3), 4)}</dt><dd><Move now={now} before={before} />{count(now)}</dd></div>
+            <div><dt>Por 100 mil habitantes</dt><dd>{decimal(per100k(now, place.people))}</dd></div>
             <div><dt>Casos em 12 meses</dt><dd>{count(year)}</dd></div>
             <div><dt>Mortes em 12 meses</dt><dd>{count(deaths)}</dd></div>
           </>}
         </dl>
       </div>
-      {place.reasons && <><h4>O que pesa na previsão{lent && " da região"}</h4><ReasonBars reasons={place.reasons} /></>}
-      <div className="row"><h4>{rare ? "Casos por semana no estado inteiro" : "Casos por semana"}</h4><Segmented label="Período" value={range} options={[["104", "2 anos"], ["9999", disease === "dengue" ? "Desde 2015" : "Desde 2019"]]} onChange={setRange} /></div>
+      {place.reasons && <><h3>O que pesa na previsão{lent && " da região"}</h3><ReasonDots reasons={place.reasons} /></>}
+      <div className="row"><h3>{rare ? "Casos por semana no estado inteiro" : "Casos por semana"}</h3><Segmented label="Período" value={range} options={[["104", "2 anos"], ["9999", disease === "dengue" ? "Desde 2015" : "Desde 2019"]]} onChange={setRange} /></div>
       {course ? (
         <Columns
-          first={course.first} weeks={Number(range)} complete={lastComplete} label={`${name} por semana, ${place.name}`} series={[{ name: "Casos", color: "#5b9fd0", values: course.cases }]}
+          first={course.first} weeks={Number(range)} complete={lastComplete} label={`${name} por semana, ${place.name}`} series={[{ name: "Casos", color: C.bone, values: course.cases }]}
           extra={(i) => [...(course.probable ? [["Prováveis", count(course.probable[i])] as [string, string]] : []), ["Mortes", count(course.deaths[i])]]}
         />
       ) : <div className="chart waiting">{weekly.failed ? "Não consegui carregar o histórico. Escolha o local de novo." : "Carregando histórico"}</div>}
-    </div>
+    </section>
   );
 }

@@ -1,22 +1,23 @@
 import { rate } from "./format";
+import { C } from "./palette";
 import type { Disease } from "./types";
 
-/** Bands of chance. The words are ours; the study's page says so. */
+/** Bands of chance, from graphite to ember. The words are ours; the study's page says so. */
 export const RISK = [
-  { from: 0, color: "#1b2229", name: "Muito baixo", text: "até 1%" },
-  { from: 0.01, color: "#46302f", name: "Baixo", text: "1 a 5%" },
-  { from: 0.05, color: "#7d3d38", name: "Moderado", text: "5 a 20%" },
-  { from: 0.2, color: "#bb5045", name: "Alto", text: "20 a 50%" },
-  { from: 0.5, color: "#f08672", name: "Muito alto", text: "mais de 50%" },
+  { from: 0, color: "#434347", name: "Muito baixo", text: "até 1%" },
+  { from: 0.01, color: "#7d4433", name: "Baixo", text: "1 a 5%" },
+  { from: 0.05, color: "#ab4830", name: "Moderado", text: "5 a 20%" },
+  { from: 0.2, color: "#dc5233", name: "Alto", text: "20 a 50%" },
+  { from: 0.5, color: "#ff835c", name: "Muito alto", text: "mais de 50%" },
 ] as const;
 
-/** Notified cases in four weeks per 100,000 people. From 100 on, it is an outbreak. */
+/** Cases per 100,000 people, from graphite to bone: they were counted, and only a chance or a rise is ember. */
 export const INCIDENCE = [
-  { from: 0, color: "#1b2229", text: "0" },
-  { from: 0.01, color: "#21384b", text: "até 10" },
-  { from: 10, color: "#2c5676", text: "10 a 30" },
-  { from: 30, color: "#4484b0", text: "30 a 100" },
-  { from: 100, color: "#a3d0ef", text: "mais de 100" },
+  { from: 0, color: "#434347", text: "0" },
+  { from: 0.01, color: "#67666a", text: "até 10" },
+  { from: 10, color: "#8b8984", text: "10 a 30" },
+  { from: 30, color: "#bab7b0", text: "30 a 100" },
+  { from: 100, color: "#f0ede6", text: "mais de 100" },
 ] as const;
 
 export function band<T extends { from: number }>(bands: readonly T[], value: number): T {
@@ -54,13 +55,13 @@ export function ruleText(disease: Disease, rule: { rate: number; cases: number }
 
 /** Alerts. The colours are only used for this, and always with a mark and words. */
 export const GRADE = {
-  critical: { color: "#dc3c3d", name: "Grave" },
-  serious: { color: "#f18a59", name: "Alerta" },
-  warning: { color: "#fbb315", name: "Atenção" },
+  critical: { color: "#f0442b", name: "Grave" },
+  serious: { color: "#f7936f", name: "Alerta" },
+  warning: { color: "#f3cdbb", name: "Atenção" },
 } as const;
 
 /** Monthly counts, from none to the most, with ink that can be read on each step. */
-const HEAT = ["#171c22", "#1a2c3b", "#1f435d", "#285c80", "#3473a0", "#74b3e0", "#cde7f8"];
+const HEAT = ["#19191a", "#262628", "#373739", "#4e4d4c", "#6c6a67", "#a5a39d", "#f0ede6"];
 /** One epidemic can be a hundred times the usual, so the steps follow how the months rank, and the last ones are only for the peaks. */
 export function heatBands(values: number[]): { from: number; color: string; text: string; ink?: string }[] {
   const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
@@ -69,17 +70,17 @@ export function heatBands(values: number[]): { from: number; color: string; text
   return [
     { from: 0, color: HEAT[0], text: "0" }, { from: 1, color: steps[0], text: cuts.length ? `até ${rate(cuts[0])}` : "1 ou mais" },
     ...cuts.map((cut, i) => ({ from: cut, color: steps[i + 1], text: i + 1 < cuts.length ? `${rate(cut)} a ${rate(cuts[i + 1])}` : `mais de ${rate(cut)}` })),
-  ].map((b) => ({ ...b, ink: HEAT.indexOf(b.color) >= 5 ? "#0a0c0f" : undefined }));
+  ].map((b) => ({ ...b, ink: HEAT.indexOf(b.color) >= 5 ? C.black : undefined }));
 }
 /** The movement from one month to the next. */
-export const MOVE = { fall: "#2a628c", ease: "#1f3a50", flat: "#1b2229", grow: "#4d2b29", rise: "#a3443a" };
+export const MOVE = { fall: "#3f746d", ease: "#2a4642", flat: "#202022", grow: "#55301f", rise: "#b8432a" };
 
 export const VIRUS = {
-  covid: { name: "Covid", color: "#5b9fd0" },
-  influenza: { name: "Influenza", color: "#d9634f" },
-  rsv: { name: "VSR", color: "#3aa893" },
-  "other virus": { name: "Outros vírus", color: "#b98c2f" },
-  unspecified: { name: "Não identificado", color: "#3a454f" },
+  covid: { name: "Covid", color: C.ember },
+  influenza: { name: "Influenza", color: C.bone },
+  rsv: { name: "VSR", color: C.mineral },
+  "other virus": { name: "Outros vírus", color: C.muted },
+  unspecified: { name: "Não identificado", color: "#3b3b3e" },
 } as const;
 
 export const REASONS = {

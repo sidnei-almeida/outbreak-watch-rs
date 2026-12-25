@@ -8,8 +8,8 @@ export type Column<T> = { key: string; title: string; value?: (row: T) => number
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** Places in rows: searchable, sortable by any column with a value, and in step with what is chosen on the map. */
-export function Table<T extends Named>({ rows, columns, first, selected, onSelect, search }: {
-  rows: T[]; columns: Column<T>[]; /** The column it starts sorted by. */ first: string; selected?: number | null; /** Without it, the rows are only read. */ onSelect?: (id: number) => void; search?: string;
+export function Table<T extends Named>({ rows, columns, first, selected, onSelect, mark, search }: {
+  rows: T[]; columns: Column<T>[]; /** The column it starts sorted by. */ first: string; selected?: number | null; /** Without it, the rows are only read. */ onSelect?: (id: number) => void; /** Something in front of the name. */ mark?: (row: T) => React.ReactNode; search?: string;
 }) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState({ key: first, down: true });
@@ -51,7 +51,7 @@ export function Table<T extends Named>({ rows, columns, first, selected, onSelec
           <tbody>
             {shown.map((row) => (
               <tr key={row.id} data-row={row.id} aria-selected={onSelect && row.id === selected} onClick={() => onSelect?.(row.id)}>
-                <td className="name">{onSelect ? <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(row.id); }}>{row.name}</button> : row.name}<small>{row.within}</small></td>
+                <td className="name">{mark?.(row)}{onSelect ? <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(row.id); }}>{row.name}</button> : row.name}<small>{row.within}</small></td>
                 {columns.map((c) => <td key={c.key} className={c.className ?? c.key}>{c.cell(row)}</td>)}
               </tr>
             ))}

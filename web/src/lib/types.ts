@@ -50,8 +50,6 @@ export type Outlook = {
   tally: Tally;
   /** Places without cases in two years are left out. */
   municipalities: Record<number, Tally>;
-  /** The last 26 nearly complete weeks. */
-  recent: { region: Record<number, number[]>; municipality?: Record<number, number[]> };
   /** For the four weeks from `first`. Nothing when the federal file is so late that those weeks are over. */
   forecast: { first: string; region: Record<number, Forecast>; municipality?: Record<number, Forecast> } | null;
 };

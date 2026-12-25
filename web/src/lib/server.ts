@@ -6,7 +6,6 @@ import type { Course, Disease, Forecast, Level, Outlook, Snapshot, Tally, Virus 
 
 const FIRST = "2015-01-04";
 const FIRST_RESPIRATORY = "2019-01-06";
-const RECENT = 26;
 /** Weeks shown after the last nearly complete one: what has already arrived of them. */
 const FILLING = { dengue: 2, federal: 3 };
 const VIRUSES: Virus[] = ["covid", "influenza", "rsv", "other virus", "unspecified"];
@@ -39,12 +38,10 @@ function courseOf(rows: Record<string, unknown>[], disease: Disease, last: strin
 
 export async function readSnapshot(): Promise<Snapshot> {
   const sql = database();
-  const [forecasts, places, recent, state, breathing, breathingRegions, mpox, load, weekly, mpoxWeekly, tallies, ends, others, recentOthers] = await sql.transaction([
+  const [forecasts, places, state, breathing, breathingRegions, mpox, load, weekly, mpoxWeekly, tallies, ends, others] = await sql.transaction([
     sql`select level, id, last_week::text as week, chance, from_own_cases, from_surroundings, from_season, from_history, from_place
         from forecasts where last_week = (select max(last_week) from forecasts)`,
     sql`select id, name, region_id, region, macroregion, altitude, population from municipalities order by id`,
-    sql`select municipality, w.week::text, notified from dengue_weekly w join complete_weeks c on c.disease = 'dengue'
-        where w.week > c.week - ${RECENT * 7}::int and w.week <= c.week`,
     sql`select max(week)::text as week from dengue_weekly where probable > 0`,
     sql`select week::text, virus, sum(cases)::int as cases, sum(deaths)::int as deaths, sum(intensive_care)::int as intensive
         from respiratory_weekly where week >= ${FIRST_RESPIRATORY}::date group by week, virus`,
@@ -65,17 +62,12 @@ export async function readSnapshot(): Promise<Snapshot> {
     sql`select disease, week::text from complete_weeks`,
     sql`select f.*, f.first_week::text as first from disease_forecasts f join (select disease, max(first_week) as newest from disease_forecasts group by disease) l
         on l.disease = f.disease and l.newest = f.first_week where f.first_week + 28 > current_date`,
-    sql`select w.disease, m.region_id, w.week::text, sum(w.cases)::int as cases from disease_weekly w join municipalities m on m.id = w.municipality join complete_weeks c on c.disease = w.disease
-        where w.disease <> 'dengue' and w.week > c.week - ${RECENT * 7}::int and w.week <= c.week group by w.disease, m.region_id, w.week`,
   ], { readOnly: true });
   if (!forecasts.length) throw new Error("There is no forecast in the database: run pipeline.load");
 
   const lastWeek = forecasts[0].week as string;
   const complete = Object.fromEntries(ends.map((e) => [e.disease, e.week])) as Record<Disease, string>;
   if (DISEASES.some((d) => !complete[d])) throw new Error("The database does not say how far each source goes: run pipeline.load");
-  const start = addWeeks(complete.dengue, 1 - RECENT);
-  const recentOf = Map.groupBy(recent, (row) => row.municipality as number);
-  const series = new Map(places.map((p) => [p.id as number, fill(recentOf.get(p.id) ?? [], start, RECENT, (r) => r.week, (r) => r.notified)]));
   const members = Map.groupBy(places, (p) => p.region_id as number);
   // The official names are mostly numbers, so each region also goes by its largest city.
   const regionName = new Map([...members].map(([id, list]) => [id, list.reduce((a, b) => (b.population > a.population ? b : a)).name as string]));
@@ -105,15 +97,10 @@ export async function readSnapshot(): Promise<Snapshot> {
     const course: Course = courseOf([...weekly, ...mpoxWeekly].filter((r) => r.disease === disease), disease, last);
     const end = weeksBetween(course.first, last) + 1, over = (values: number[], from: number, to: number) => sum(values.slice(end - from, end - to));
     const mine = others.filter((f) => f.disease === disease), level = (name: string) => Object.fromEntries(forecasts.filter((f) => f.level === name).map((f) => [f.id, saidOf(f)]));
-    const weeksOf = Map.groupBy(recentOthers.filter((r) => r.disease === disease), (r) => r.region_id as number), from = addWeeks(last, 1 - RECENT);
     return {
       lastComplete: last, state: course,
       forecast: disease === "dengue" ? { first: addWeeks(lastWeek, 1), municipality: level("municipality"), region: level("region") }
         : mine.length ? { first: mine[0].first as string, region: Object.fromEntries(mine.map((f) => [f.region_id, saidOf(f)])) } : null,
-      recent: disease === "dengue" ? {
-        municipality: Object.fromEntries(series),
-        region: Object.fromEntries([...members].map(([id, list]) => [id, Array.from({ length: RECENT }, (_, i) => sum(list.map((p) => series.get(p.id)![i])))])),
-      } : { region: Object.fromEntries([...weeksOf].map(([id, rows]) => [id, fill(rows, from, RECENT, (r) => r.week, (r) => r.cases)])) },
       tally: [over(course.cases, 4, 0), over(course.cases, 8, 4), over(course.cases, 52, 0), over(course.cases, 104, 52), over(course.deaths, 52, 0)],
       municipalities: Object.fromEntries(tallies.filter((t) => t.disease === disease)
         .map((t) => [t.municipality, [t.now, t.before, t.year, t.year_before, t.deaths].map((n) => n ?? 0) as Tally])),

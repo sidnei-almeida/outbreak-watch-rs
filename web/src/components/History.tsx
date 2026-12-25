@@ -2,17 +2,21 @@
 
 import { useMemo, useState } from "react";
 import { scaleLinear } from "d3-scale";
+import { fit, shape, type Dot } from "@/lib/dots";
 import { addDays, change, count, monthName, shortDate } from "@/lib/format";
 import { LEAST, monthsOf, turnsOf, usualFor, type Month } from "@/lib/months";
+import { C } from "@/lib/palette";
 import { band, DISEASE, heatBands, MOVE } from "@/lib/scales";
 import { placesOf, type AllScores, type Place } from "@/lib/situation";
 import type { Level, Snapshot } from "@/lib/types";
 import { useWeekly } from "@/lib/useWeekly";
+import { Move, Ruler } from "./brand";
 import type { Focus } from "./Dashboard";
 import { titleOf } from "./Detail";
+import { Macros } from "./Macros";
 import { growth } from "./Ranking";
 import { Table, type Column } from "./Table";
-import { Legend, Panel, Segmented, TipRows, useSize, useTip } from "./ui";
+import { Panel, Segmented, TipRows, usePopover, useSize, useTip } from "./ui";
 
 const LONG = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const yearOf = (key: string) => Number(key.slice(0, 4)), monthOf = (key: string) => Number(key.slice(5)) - 1;
@@ -24,10 +28,8 @@ const moved = (now: number, before: number) => (Math.max(now, before) < WORTH ? 
 
 const COLUMNS: Column<Place>[] = [
   { key: "total", title: "12 meses", value: (p) => p.tally[2], cell: (p) => count(p.tally[2]) },
-  { key: "moved", title: "Variação", value: (p) => growth(p.tally[2], p.tally[3]), cell: (p) => change(p.tally[2], p.tally[3]).text },
+  { key: "moved", title: "Variação", value: (p) => growth(p.tally[2], p.tally[3]), cell: (p) => <Move now={p.tally[2]} before={p.tally[3]} /> },
 ];
-
-const YEARS = (now: number) => [0, 1, 2].map((ago): Column<Place> => ({ key: `y${ago}`, title: String(now - ago), value: (p) => p.years?.[now - ago] ?? 0, cell: (p) => count(p.years?.[now - ago] ?? 0) }));
 
 /** Every month since the first record: how much, when it rose, when it fell, and what is usual for the time of the year. */
 export function History({ data, scores, focus, onFocus }: { data: Snapshot; scores: AllScores; focus: Focus; onFocus: (change: Partial<Focus>) => void }) {
@@ -40,28 +42,35 @@ export function History({ data, scores, focus, onFocus }: { data: Snapshot; scor
   const usual = useMemo<Usual>(() => new Map(months.map((m) => [m.key, usualFor(months, m.key, about.usual)])), [months, about]);
   const name = place ? titleOf(place, disease, level) : "Rio Grande do Sul";
   const [mode, setMode] = useState<"cases" | "moved">("cases"), [range, setRange] = useState<"36" | "9999">("36");
+  const { open, setOpen, box } = usePopover<HTMLDivElement>();
   return (
     <div className="history">
-      <Panel title={rare ? "Macrorregiões por ano" : "Local"} className="ranking" tools={!rare && <><Segmented label="Nível" value={level} options={[["region", "Regiões"], ["municipality", "Municípios"]]} onChange={(l: Level) => onFocus({ level: l, place: null })} /></>}>
-        {rare ? <>
-          <Table rows={places} columns={YEARS(yearOf(outlook.lastComplete))} first="y0" />
-          <p className="aside">Mês a mês, a mpox só aparece para o estado inteiro. São poucos casos, e por região poderiam apontar uma pessoa.</p>
-        </> : <>
-          <button type="button" className="whole" aria-pressed={!place} onClick={() => onFocus({ place: null })}><span>Rio Grande do Sul</span><span>{count(outlook.tally[2])}</span><span>{change(outlook.tally[2], outlook.tally[3]).text}</span></button>
-          <Table key={`${disease}${level}`} rows={places} columns={COLUMNS} first="total" selected={place?.id ?? null} onSelect={(id) => onFocus({ place: id })} search="Buscar" />
-        </>}
-      </Panel>
+      <div className="facts-row">
+        <div className="picker" ref={box}>
+          <span>Local</span>
+          {rare ? <b>{name}</b> : <button type="button" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}><b>{name}</b><svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" strokeWidth="1.700" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m1.500 1.500 4.500 4.500 4.500-4.500" /></svg></button>}
+          <p>{place ? place.within : `${about.counts} de todo o estado`}</p>
+          {open && (
+            <div className="sheet" role="dialog" aria-label="Escolher o local">
+              <div className="sheet-top"><Segmented label="Nível" value={level} options={[["region", "Regiões"], ["municipality", "Municípios"]]} onChange={(l: Level) => onFocus({ level: l, place: null })} /></div>
+              <button type="button" className="whole" aria-pressed={!place} onClick={() => { onFocus({ place: null }); setOpen(false); }}><span>Rio Grande do Sul</span><span>{count(outlook.tally[2])}</span></button>
+              <Table key={`${disease}${level}`} rows={places} columns={COLUMNS} first="total" selected={place?.id ?? null} onSelect={(id) => { onFocus({ place: id }); setOpen(false); }} search="Buscar" />
+            </div>
+          )}
+        </div>
+        {months.length > 0 && <Now months={months} usual={usual} since={about.usual} until={shortDate(addDays(outlook.lastComplete, 6))} />}
+      </div>
       {months.length ? <>
-        <Now months={months} usual={usual} since={about.usual} until={shortDate(addDays(outlook.lastComplete, 6))} />
-        <Panel title={`${about.name} mês a mês`} className="bars" note={name} tools={<><Legend items={[{ color: "#5b9fd0", text: "Casos" }, { color: "#e8edf1", text: "Comum para o mês", line: true }]} /><Segmented label="Período" value={range} options={[["36", "3 anos"], ["9999", "Tudo"]]} onChange={setRange} /></>}>
+        <Panel title={`${about.name} mês a mês`} className="bars" note={<>Os pontos <i className="up">acesos</i> passaram do comum para o mês. Embaixo, cada <i className="up">subida</i> e cada <i className="down">descida</i></>} tools={<Segmented label="Período" value={range} options={[["36", "3 anos"], ["9999", "Tudo"]]} onChange={setRange} />}>
           <MonthBars months={months} usual={usual} last={Number(range)} label={`${about.name} por mês, ${name}`} />
         </Panel>
-        <Panel title="Todos os anos" className="grid-panel" note={mode === "cases" ? `${about.counts}, ${name}` : `Contra o mês anterior, ${name}`}
+        <Panel title="Todos os anos" className="grid-panel" note={mode === "cases" ? about.counts : "Contra o mês anterior"}
           tools={<Segmented label="Medida" value={mode} options={[["cases", "Casos"], ["moved", "Subidas e descidas"]]} onChange={setMode} />}>
           <Calendar months={months} usual={usual} mode={mode} firstYear={firstYear} />
         </Panel>
-        <Panel title="Subidas e descidas" className="turns-panel" note={name}><Turns months={months} /></Panel>
-      </> : <p className="notice wide-notice">{weekly.failed ? "Não consegui carregar o histórico. Escolha o local de novo." : "Carregando histórico"}</p>}
+        <Panel title="Subidas e descidas" className="turns-panel" note="Da mais nova para a mais antiga"><Turns months={months} /></Panel>
+        {rare && <Panel title="Macrorregiões por ano" className="years-panel"><Macros plain places={places} year={yearOf(outlook.lastComplete)} /></Panel>}
+      </> : <p className="notice">{weekly.failed ? "Não consegui carregar o histórico. Escolha o local de novo." : "Carregando histórico"}</p>}
     </div>
   );
 }
@@ -72,46 +81,64 @@ type Usual = Map<string, number | null>;
 function Now({ months, usual: all, since = 0, until }: { months: Month[]; usual: Usual; since?: number; until: string }) {
   const whole = months.filter((m) => m.whole), last = whole.at(-1)!, before = whole.at(-2), same = whole.find((m) => m.key === `${yearOf(last.key) - 1}${last.key.slice(4)}`);
   const year = yearOf(last.key), from = Math.max(since, year - 5, yearOf(months[0].key)), usual = all.get(last.key) ?? null, turn = turnsOf(months).at(-1), open = months.at(-1)!;
-  const against = (n: number) => (last.cases || n ? change(last.cases, n).text : "igual");
   return (
-    <dl className="figures">
-      <div><dt>Último mês completo</dt><dd>{count(last.cases)}</dd><p>{capital(long(last.key))}{!open.whole && `. Até ${until}, mais ${count(open.cases)}`}</p></div>
-      {before && <div><dt>Contra o mês anterior</dt><dd>{against(before.cases)}</dd><p>Eram {count(before.cases)} em {long(before.key)}</p></div>}
-      {same && <div><dt>Contra um ano antes</dt><dd>{against(same.cases)}</dd><p>Eram {count(same.cases)} em {long(same.key)}</p></div>}
+    <dl className="facts">
+      <div><dt>Último mês completo</dt><dd>{count(last.cases)}</dd><p>{capital(LONG[monthOf(last.key)])}{!open.whole && `, e mais ${count(open.cases)} até ${until}`}</p></div>
+      {before && <div><dt>Contra o mês anterior</dt><dd><Move now={last.cases} before={before.cases} /></dd><p>Eram {count(before.cases)} em {long(before.key)}</p></div>}
+      {same && <div><dt>Contra um ano antes</dt><dd><Move now={last.cases} before={same.cases} /></dd><p>Eram {count(same.cases)} em {long(same.key)}</p></div>}
       <div><dt>Comum para {LONG[monthOf(last.key)]}</dt><dd>{usual === null ? "–" : count(usual)}</dd><p>{usual === null ? "Menos de 3 anos para comparar" : `Mediana de ${from} a ${year - 1}. Agora ${last.cases > usual * 1.25 ? "acima" : last.cases < usual * 0.8 ? "abaixo" : "perto"}`}</p></div>
-      <div><dt>Movimento</dt><dd className="words">{!turn?.open ? "Estável" : turn.early ? (turn.up ? "Voltando a subir" : "Começando a cair") : turn.up ? "Subindo" : "Descendo"}</dd><p>{turn ? turn.open ? `Desde ${long(turn.from.key)}, de ${count(turn.from.cases)} para ${count(turn.to.cases)}` : `Sem mudança clara desde ${long(turn.to.key)}` : "Sem subida nem descida clara"}</p></div>
+      <div><dt>Movimento</dt><dd className={turn?.open ? (turn.up ? "up" : "down") : ""}>{!turn?.open ? "Estável" : turn.early ? (turn.up ? "Voltando a subir" : "Começando a cair") : turn.up ? "Subindo" : "Descendo"}</dd><p>{turn ? turn.open ? `Desde ${long(turn.from.key)}, de ${count(turn.from.cases)} para ${count(turn.to.cases)}` : `Sem mudança clara desde ${long(turn.to.key)}` : "Sem subida nem descida clara"}</p></div>
     </dl>
   );
 }
 
 function MonthBars({ months, usual, last, label }: { months: Month[]; usual: Usual; last: number; label: string }) {
   const [box, { width, height, unit }] = useSize<HTMLDivElement>();
-  const { show, hide, tip } = useTip();
-  const shown = months.slice(-last);
-  const m = { left: 48 * unit, right: 6 * unit, top: 8, bottom: 20 * unit };
-  const y = scaleLinear([0, Math.max(...shown.map((s) => Math.max(s.cases, usual.get(s.key) ?? 0)), 4)], [height - m.bottom, m.top]).nice(4);
-  const step = (width - m.left - m.right) / shown.length, bar = Math.max(1, Math.min(24, step - (step > 6 ? 2 : 1)));
+  const { show, hide, tip } = useTip(), [over, setOver] = useState<number | null>(null);
+  const shown = useMemo(() => months.slice(-last), [months, last]);
+  const ribbon = 24 * unit, m = { left: 52 * unit, right: 4 * unit, top: 20 * unit, bottom: 24 * unit + ribbon }, room = width - m.left - m.right, step = room / shown.length, ground = height - m.bottom;
+  const most = Math.max(...shown.map((s) => Math.max(s.cases, usual.get(s.key) ?? 0)), 4);
+  // Each dot is worth the same number of cases. The ones past what is usual for the month are lit.
+  const plot = useMemo(() => {
+    if (room <= 0 || ground <= m.top) return null;
+    const size = fit(most, step, ground - m.top, 3.9 * unit, 14 * unit), groups: Record<string, Dot[]> = { common: [], over: [], "common open": [], "over open": [] };
+    shown.forEach((s, c) => {
+      const normal = usual.get(s.key), wide = size.across * size.pitch, left = m.left + c * step + (step - wide) / 2 + size.pitch / 2;
+      for (let k = 0; k * size.worth < s.cases; k++) {
+        const over = normal !== null && normal !== undefined && s.cases >= 5 && (k + 0.5) * size.worth > normal && s.cases > normal;
+        groups[`${over ? "over" : "common"}${s.whole ? "" : " open"}`].push({ x: left + (k % size.across) * size.pitch, y: ground - (Math.floor(k / size.across) + 0.5) * size.rise, part: Math.min(1, s.cases / size.worth - k) });
+      }
+    });
+    return { ...size, groups: Object.entries(groups).map(([name, dots]) => ({ name, parts: shape(dots) })) };
+  }, [shown, usual, most, step, room, ground, unit, m.left, m.top]);
+  const y = (n: number) => ground - (n / plot!.worth / plot!.across) * plot!.rise;
+  const turns = useMemo(() => turnsOf(months), [months]), place = new Map(shown.map((s, i) => [s.key, i])), centre = (key: string) => m.left + (place.get(key)! + 0.5) * step;
+  // The end of every rise gets its number, when there is room for it.
+  const tops = turns.filter((t) => t.up && place.has(t.to.key)).map((t) => t.to).sort((a, b) => b.cases - a.cases).filter((t, i, all) => all.slice(0, i).every((other) => Math.abs(centre(other.key) - centre(t.key)) > 64 * unit)), low = height - 25 * unit, high = low - ribbon + 9 * unit;
+  // What is usual, as one line of steps through the months that have it.
+  const steps = plot ? shown.map((s, i) => { const n = usual.get(s.key), x = m.left + i * step; return n === null || n === undefined ? "" : `${i && usual.get(shown[i - 1].key) !== null && usual.get(shown[i - 1].key) !== undefined ? "L" : "M"}${x.toFixed(1)} ${y(n).toFixed(1)}h${step.toFixed(1)}`; }).join("") : "";
   return (
-    <div ref={box} className="chart">
-      {width > 0 && height > 0 && (
-        <svg width={width} height={height} role="img" aria-label={label} onPointerLeave={hide}
+    <div ref={box} className="chart dotted">
+      {plot && (
+        <svg width={width} height={height} role="img" aria-label={label} onPointerLeave={() => { hide(); setOver(null); }}
           onPointerMove={(e) => {
-            const s = shown[Math.floor((e.nativeEvent.offsetX - m.left) / step)];
-            if (!s) return hide();
-            show(e, <MonthTip month={s} months={months} usual={usual} />);
+            const i = Math.floor((e.nativeEvent.offsetX - m.left) / step), s = shown[i];
+            if (!s) { hide(); return setOver(null); }
+            setOver(i); show(e, <MonthTip month={s} months={months} usual={usual} />);
           }}>
-          {y.ticks(4).filter(Number.isInteger).map((t) => <g key={t} className="grid"><line x1={m.left} x2={width - m.right} y1={y(t)} y2={y(t)} /><text x={m.left - 6} y={y(t)} dy="0.32em" textAnchor="end">{count(t)}</text></g>)}
-          {shown.map((s, i) => {
-            const x = m.left + i * step, normal = usual.get(s.key);
-            return (
-              <g key={s.key}>
-                {s.key.endsWith("-01") && <text className="tick" x={x} y={height - 5}>{yearOf(s.key)}</text>}
-                {s.cases > 0 && <rect x={x} width={bar} y={y(s.cases)} height={Math.max(0.5, y(0) - y(s.cases))} rx={Math.min(3, bar / 4)} fill="#5b9fd0" opacity={s.whole ? 1 : 0.45} />}
-                {normal !== null && normal !== undefined && <line x1={x - 1} x2={x + bar + 1} y1={y(normal)} y2={y(normal)} stroke="#e8edf1" strokeWidth={step > 6 ? 2 : 1} />}
-              </g>
-            );
+          {scaleLinear([0, most], [0, 1]).ticks(3).filter((t) => t > 0 && Number.isInteger(t)).map((t) => <g key={t} className="grid"><line x1={m.left} x2={width - m.right} y1={y(t)} y2={y(t)} /><text x={m.left - 8 * unit} y={y(t)} dy="0.32em" textAnchor="end">{count(t)}</text></g>)}
+          <line className="ground" x1={m.left} x2={width - m.right} y1={ground + 1} y2={ground + 1} />
+          {over !== null && over < shown.length && <rect className="column" x={m.left + over * step} width={step} y={m.top - 10 * unit} height={height - m.top - 10 * unit} rx={3} />}
+          <g className="reveal" key={`${label}${last}`}>{plot.groups.map((g) => <g key={g.name} className={g.name}>{g.parts.map((p) => <path key={p.width} d={p.d} strokeWidth={p.width * plot.pitch * 0.82} />)}</g>)}</g>
+          <path className="usual" d={steps} />
+          {tops.map((t) => <text key={t.key} className="peak" x={Math.max(m.left + 14 * unit, Math.min(width - 24 * unit, centre(t.key)))} y={y(t.cases) - 7 * unit} textAnchor="middle">{count(t.cases)}</text>)}
+          {turns.filter((t) => place.has(t.to.key) && t.to.key !== shown[0].key).map((t) => {
+            const from = place.has(t.from.key) ? centre(t.from.key) : m.left, to = centre(t.to.key), a = t.up ? low : high, b = t.up ? high : low, bend = (to - from) / 2;
+            return <path key={t.from.key} className={`turn ${t.up ? "up" : "down"}`} d={`M${from} ${a}C${from + bend} ${a} ${to - bend} ${b} ${to} ${b}`} strokeDasharray={t.early ? "1 6" : undefined} />;
           })}
-          <rect className="hit" x={m.left} y={0} width={Math.max(0, width - m.left - m.right)} height={height} />
+          {shown.map((s, i) => s.key.endsWith("-01") && m.left + i * step < width - 150 * unit && <text key={s.key} className="tick" x={m.left + i * step} y={height - 5}>{yearOf(s.key)}</text>)}
+          <text className="worth" x={width - m.right} y={height - 5} textAnchor="end">1 ponto = {plot.worth === 1 ? "1 caso" : `${count(plot.worth)} casos`}</text>
+          <rect className="hit" x={m.left} y={0} width={Math.max(0, room)} height={height} />
         </svg>
       )}
       {tip}
@@ -161,7 +188,7 @@ function Calendar({ months, usual, mode, firstYear }: { months: Month[]; usual: 
           })}</tbody>
         </table>
       </div>
-      <div className="aside"><Legend items={mode === "cases" ? bands.map((b) => ({ color: b.color, text: b.text })) : scale.map(([text, color]) => ({ color, text }))} /></div>
+      <div className="aside"><Ruler items={mode === "cases" ? bands : scale.map(([text, color]) => ({ color, text }))} /></div>
       {tip}
     </>
   );
@@ -183,7 +210,7 @@ function Turns({ months }: { months: Month[] }) {
           const times = t.up ? (t.from.cases ? t.to.cases / t.from.cases : null) : t.to.cases ? t.from.cases / t.to.cases : null;
           return (
             <li key={t.from.key}>
-              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden><path d={t.up ? "M7 2 12.500 11h-11z" : "M7 12 1.500 3h11z"} fill={t.up ? "#d9634f" : "#5b9fd0"} /></svg>
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden><path d={t.up ? "M7 2 12.500 11h-11z" : "M7 12 1.500 3h11z"} fill={t.up ? C.ember : C.mineral} /></svg>
               <div><b>{t.up ? "Subida" : "Descida"} de {t.months} {t.months === 1 ? "mês" : "meses"}{t.open && <em>{t.early ? "começando" : "em curso"}</em>}</b><small>{short(t.from.key)} a {short(t.to.key)}</small></div>
               <div><b>{count(t.from.cases)} → {count(t.to.cases)}</b><small>{times === null ? (t.up ? "a partir de zero" : "até zero") : `${t.up ? "×" : "÷"}${times >= 10 ? count(times) : times.toFixed(1).replace(".", ",")}`}</small></div>
             </li>

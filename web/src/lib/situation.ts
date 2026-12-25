@@ -13,7 +13,6 @@ export type Place = Base & {
   tally: Tally;
   /** The last four nearly complete weeks are already at the level that the forecast is about. */
   already: boolean;
-  recent: number[] | null;
   years?: Record<number, number>;
 };
 export type AllScores = { dengue: Record<Level, Scores>; others: Record<Exclude<Disease, "dengue">, OtherScores> };
@@ -25,7 +24,7 @@ const total = (values: number[]) => values.reduce((a, b) => a + b, 0);
 export const ruleOf = (disease: Disease, scores: AllScores) => (disease === "dengue" ? { rate: 100, cases: 5 } : scores.others[disease]);
 
 export function placesOf(data: Snapshot, disease: Disease, level: Level, scores: AllScores): Place[] {
-  const { forecast, municipalities, recent } = data.diseases[disease], rule = ruleOf(disease, scores);
+  const { forecast, municipalities } = data.diseases[disease], rule = ruleOf(disease, scores);
   const said = (f: Forecast | undefined) => ({ chance: f?.chance ?? null, reasons: f?.reasons ?? null });
   const already = (tally: Tally, people: number) => tally[0] >= rule.cases && per100k(tally[0], people) >= rule.rate;
   if (disease === "mpox") {
@@ -33,20 +32,20 @@ export function placesOf(data: Snapshot, disease: Disease, level: Level, scores:
       const regions = data.regions.filter((r) => r.macroregion === macroregion), largest = regions.reduce((a, b) => (b.people > a.people ? b : a));
       return {
         id: i + 1, name: macroregion, within: `${regions.length} regiões de saúde`, region: largest.id, macroregion, people: total(regions.map((r) => r.people)), altitude: null,
-        ids: [largest.id, ...regions.filter((r) => r !== largest).map((r) => r.id)], ...said(forecast?.region[largest.id]), tally: NONE, already: false, recent: null, years,
+        ids: [largest.id, ...regions.filter((r) => r !== largest).map((r) => r.id)], ...said(forecast?.region[largest.id]), tally: NONE, already: false, years,
       };
     });
   }
   if (level === "municipality") {
     return data.municipalities.map((p) => {
       const tally = municipalities[p.id] ?? NONE;
-      return { ...p, ids: [p.id], ...said(forecast?.municipality ? forecast.municipality[p.id] : forecast?.region[p.region]), tally, already: disease === "dengue" && already(tally, p.people), recent: recent.municipality?.[p.id] ?? null };
+      return { ...p, ids: [p.id], ...said(forecast?.municipality ? forecast.municipality[p.id] : forecast?.region[p.region]), tally, already: disease === "dengue" && already(tally, p.people) };
     });
   }
   const members = Map.groupBy(data.municipalities, (p) => p.region);
   return data.regions.map((r) => {
     const mine = members.get(r.id)!.map((p) => municipalities[p.id]).filter(Boolean), tally = NONE.map((_, i) => total(mine.map((t) => t[i]))) as Tally;
-    return { ...r, ids: [r.id], ...said(forecast?.region[r.id]), tally, already: already(tally, r.people), recent: recent.region[r.id] ?? null };
+    return { ...r, ids: [r.id], ...said(forecast?.region[r.id]), tally, already: already(tally, r.people) };
   });
 }
 

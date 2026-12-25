@@ -18,6 +18,19 @@ export function useSize<T extends HTMLElement>(): [React.RefObject<T | null>, { 
   return [ref, size];
 }
 
+/** Something that opens over the page, and closes on Escape or on a click outside it. */
+export function usePopover<T extends HTMLElement>() {
+  const [open, setOpen] = useState(false), box = useRef<T>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", away); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
+  }, [open]);
+  return { open, setOpen, box };
+}
+
 type Tip = { x: number; y: number; body: React.ReactNode } | null;
 
 export function useTip() {
@@ -57,10 +70,10 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
   );
 }
 
-export function Panel({ title, note, tools, className = "", children }: { title: string; note?: string; tools?: React.ReactNode; className?: string; children: React.ReactNode }) {
+export function Panel({ title, note, tools, className = "", children }: { title: string; note?: React.ReactNode; tools?: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
     <section className={`panel ${className}`} aria-label={title}>
-      <header><h2>{title}</h2>{note && <p>{note}</p>}{tools && <div className="tools">{tools}</div>}</header>
+      <header><div><h2>{title}</h2>{note && <p>{note}</p>}</div>{tools && <div className="tools">{tools}</div>}</header>
       {children}
     </section>
   );
