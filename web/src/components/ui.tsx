@@ -32,8 +32,10 @@ export function usePopover<T extends HTMLElement>() {
   return { open, setOpen, box };
 }
 
-/** Where a tip points: a mark from its top to its bottom, or beside a pointer. */
-type Tip = { x: number; from: number; to: number; beside: boolean; body: React.ReactNode };
+/** Where a tip points: a mark from its top to its bottom, or beside a pointer or a column. `half` is half the width of the column. */
+type Tip = { x: number; half: number; from: number; to: number; beside: boolean; body: React.ReactNode };
+/** The part of a chart that a tip is about, in the pixels of the chart. */
+type Mark = { x: number; wide: number };
 type TipStore = { get: () => Tip | null; set: (tip: Tip | null) => void; listen: (hear: () => void) => () => void };
 function tipStore(): TipStore {
   let now: Tip | null = null;
@@ -41,17 +43,18 @@ function tipStore(): TipStore {
   return { get: () => now, set: (tip) => { if (tip !== now) { now = tip; all.forEach((hear) => hear()); } }, listen: (hear) => { all.add(hear); return () => { all.delete(hear); }; } };
 }
 
-/** A small thing, like a month or a bar, has its tip right above it. On a large one, like a map, the tip stands beside the pointer. */
-function spotOf(e: { clientX: number; clientY: number; currentTarget: unknown }): Omit<Tip, "body"> {
+/** A small thing, like a month or a bar, has its tip right above it. On a large one, like a map, the tip stands beside the pointer, or beside the column under it. */
+function spotOf(e: { clientX: number; clientY: number; currentTarget: unknown }, mark?: Mark): Omit<Tip, "body"> {
   const r = e.currentTarget instanceof Element ? e.currentTarget.getBoundingClientRect() : null;
-  if (!r || r.height > 90) return { x: e.clientX, from: e.clientY, to: e.clientY, beside: true };
-  return { x: r.width > 130 ? e.clientX : r.left + r.width / 2, from: r.top, to: r.bottom, beside: false };
+  const half = (mark?.wide ?? 0) / 2, x = r && mark ? r.left + mark.x + half : e.clientX;
+  if (!r || r.height > 90) return { x, half, from: e.clientY, to: e.clientY, beside: true };
+  return { x: mark || r.width > 130 ? x : r.left + r.width / 2, half, from: r.top, to: r.bottom, beside: false };
 }
 
 /** What a mark says when it is pointed at. It lives outside the screen that uses it, so that moving the pointer draws only the tip again. */
 export function useTip() {
   const [store] = useState(tipStore);
-  const show = useCallback((e: { clientX: number; clientY: number; currentTarget: unknown }, body: React.ReactNode) => store.set({ ...spotOf(e), body }), [store]);
+  const show = useCallback((e: { clientX: number; clientY: number; currentTarget: unknown }, body: React.ReactNode, mark?: Mark) => store.set({ ...spotOf(e, mark), body }), [store]);
   const hide = useCallback(() => store.set(null), [store]);
   return { show, hide, tip: <Tooltip store={store} /> };
 }
@@ -63,17 +66,21 @@ function Tooltip({ store }: { store: TipStore }) {
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box || !tip) return;
+    // A new tip opens where it belongs. Only one that is already open slides to the next mark.
+    const opens = !box.dataset.way;
+    if (opens) box.style.transition = "none";
     const wide = box.offsetWidth, tall = box.offsetHeight, { innerWidth: w, innerHeight: h } = window;
     let left: number, top: number, way: string;
     if (tip.beside) {
-      const right = tip.x + GAP * 2 + wide < w - EDGE;
-      way = right ? "right" : "left"; left = right ? tip.x + GAP * 1.6 : tip.x - GAP * 1.6 - wide; top = within(tip.from - tall / 2, EDGE, h - tall - EDGE);
+      const away = tip.half + GAP * 1.6, right = tip.x + away + wide < w - EDGE;
+      way = right ? "right" : "left"; left = right ? tip.x + away : tip.x - away - wide; top = within(tip.from - tall / 2, EDGE, h - tall - EDGE);
     } else {
       const above = tip.from - GAP - tall > EDGE;
       way = above ? "above" : "below"; left = within(tip.x - wide / 2, EDGE, w - wide - EDGE); top = above ? tip.from - GAP - tall : tip.to + GAP;
     }
     box.dataset.way = way; box.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
     box.style.setProperty("--at", `${tip.beside ? within(tip.from - top, 14, tall - 14) : within(tip.x - left, 14, wide - 14)}px`);
+    if (opens) { void box.offsetWidth; box.style.transition = ""; }
   }, [tip]);
   if (!tip) return null;
   return <div ref={ref} className="tip" role="status">{tip.body}<svg className="tail" width="14" height="8" viewBox="0 0 14 8" aria-hidden><path d="M0 0v1h2v2h2v2h2v2h2v-2h2v-2h2v-2h2V0z" /><path d="M.5 1.5h2v2h2v2h2v2h1v-2h2v-2h2v-2h2" /></svg></div>;

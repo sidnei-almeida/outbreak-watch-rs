@@ -81,7 +81,7 @@ function Compare({ rows, lastWeek, onOpen }: { rows: Row[]; lastWeek: string; on
   const runs = useMemo(() => rows.map(({ outlook: { state, lastComplete } }) => { const from = weeksBetween(state.first, first); return { values: Array.from({ length }, (_, i) => state.cases[from + i] ?? 0), open: weeksBetween(first, lastComplete) }; }), [rows, first, length]);
   const point = (e: React.PointerEvent<SVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect(), i = Math.max(0, Math.min(length - 1, Math.round(((e.clientX - box.left) / box.width) * (length - 1)))), week = addWeeks(first, i);
-    setOver(i); show(e, <TipRows title={`Semana ${epiWeek(week).week}, ${longDate(week)}`} rows={rows.flatMap((r, n): TipRow[] => (r.years ? [] : [[DISEASE[r.d].name, i > runs[n].open ? "incompleta" : count(runs[n].values[i])]]))} even />);
+    setOver(i); show(e, <TipRows title={`Semana ${epiWeek(week).week}, ${longDate(week)}`} rows={rows.flatMap((r, n): TipRow[] => (r.years ? [] : [[DISEASE[r.d].name, i > runs[n].open ? "incompleta" : count(runs[n].values[i])]]))} even />, { x: (i / (length - 1)) * box.width, wide: 0 });
   };
   return (
     <Panel title="As sete, semana a semana" className="compare" note="Cada linha tem a própria escala: compare quando sobe, e não o tamanho" tools={<Segmented label="Período" value={weeks} options={[["52", "1 ano"], ["156", "3 anos"], ["9999", "Desde 2019"]]} onChange={setWeeks} />}>

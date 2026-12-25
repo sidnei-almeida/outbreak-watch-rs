@@ -145,9 +145,10 @@ function MonthBars({ months, usual, since, label }: { months: Month[]; usual: Us
       {plot && (
         <svg width={width} height={height} role="img" aria-label={label} onPointerLeave={() => { hide(); setOver(null); }}
           onPointerMove={(e) => {
-            const x = e.nativeEvent.offsetX, i = plot.xs.findIndex((left) => Math.abs(x - left - plot.wide / 2) <= plot.step / 2 + 1);
-            if (i < 0) { hide(); return setOver(null); }
-            setOver(i); show(e, <MonthTip month={shown[i]} months={months} usual={usual} />);
+            // Between two years, the nearest month stays, so that the tip does not come and go.
+            const x = e.nativeEvent.offsetX, away = (n: number) => Math.abs(x - centre(n)), i = shown.reduce((best, _, n) => (away(n) < away(best) ? n : best), 0);
+            if (x < plot.left) { hide(); return setOver(null); }
+            setOver(i); show(e, <MonthTip month={shown[i]} months={months} usual={usual} />, { x: plot.xs[i], wide: plot.wide });
           }}>
           {plot.blocks.map((y) => {
             const x = plot.xs[y.from], wide = plot.xs[y.to] + plot.wide - x, total = `${count(totals.get(y.year)!)} ${totals.get(y.year) === 1 ? "caso" : "casos"}`;

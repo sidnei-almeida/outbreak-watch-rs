@@ -24,7 +24,7 @@ type View = (typeof VIEWS)[number][0] | "geral" | "metodo";
 export type Focus = { view: View; disease: Disease; level: Level; /** Nothing until a place is chosen. */ place: number | null };
 
 export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores }) {
-  const [focus, setFocus] = useState<Focus>({ view: "situacao", disease: "dengue", level: "municipality", place: null });
+  const [focus, setFocus] = useState<Focus>({ view: "geral", disease: "dengue", level: "municipality", place: null });
   const { view, disease } = focus, week = epiWeek(data.lastWeek), general = view === "geral" || view === "metodo";
   // The chosen place goes along to every screen and every disease, and its level goes with it.
   const move = useCallback((next: (old: Focus) => Partial<Focus>) => setFocus((old) => { const now = { ...old, ...next(old) }, place = now.place === null ? null : groundOf(data, now.place); return { ...now, place, level: place === null ? now.level : levelOf(place) }; }), [data]);

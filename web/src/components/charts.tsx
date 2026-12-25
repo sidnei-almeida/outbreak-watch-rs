@@ -140,7 +140,7 @@ export function Columns({ first, values, name, weeks, complete, label, extra, no
             if (c < 0 || c >= plot.columns) { hide(); return setOver(null); }
             const start = Math.max(plot.from, plot.starts[c]), last = plot.starts[c] + plot.group - 1;
             setOver(c);
-            show(e, <><TipRows title={plot.group > 1 ? `${plot.group} semanas, ${longDate(addWeeks(first, start))}` : weekTitle(addWeeks(first, start))} rows={[[name, count(plot.goal[c])], ...(plot.group === 1 ? (extra?.(start) ?? []) : [])]} />{last > open && <p>Semana ainda incompleta</p>}</>);
+            show(e, <><TipRows title={plot.group > 1 ? `${plot.group} semanas, ${longDate(addWeeks(first, start))}` : weekTitle(addWeeks(first, start))} rows={[[name, count(plot.goal[c])], ...(plot.group === 1 ? (extra?.(start) ?? []) : [])]} />{last > open && <p>Semana ainda incompleta</p>}</>, { x: plot.xs[c], wide: plot.wide });
           }}>
           <Lights {...plot} layers={layers} over={over} />
           {scaleLinear([0, topOf(plot.panel)], [0, 1]).ticks(3).filter((t) => t > 0 && Number.isInteger(t)).map((t) => <text key={t} x={left - 7 * unit} y={plot.panel.y(t)} dy="0.6em" textAnchor="end">{brief(t)}</text>)}
