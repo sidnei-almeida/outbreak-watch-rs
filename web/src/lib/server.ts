@@ -1,14 +1,16 @@
 import "server-only";
 import { neon } from "@neondatabase/serverless";
-import { addWeeks, weeksBetween } from "./format";
+import { addWeeks, per100k, weeksBetween } from "./format";
 import { DISEASES } from "./places";
 import type { Course, Disease, History, Level, Outlook, Place, Snapshot, Tally, Virus } from "./types";
 
 const FIRST = "2015-01-04";
 const FIRST_RESPIRATORY = "2019-01-06";
 const RECENT = 26;
-/** Hospital records take about three weeks to be nearly complete. */
-const RESPIRATORY_DELAY = 3;
+/** Weeks shown after the last nearly complete one: what has already arrived of them. */
+const FILLING = { dengue: 2, federal: 3 };
+/** The same line that the forecast is about, as in pipeline/panel.py. */
+const isOutbreak = (cases: number, people: number) => cases >= 5 && per100k(cases, people) >= 100;
 const VIRUSES: Virus[] = ["covid", "influenza", "rsv", "other virus", "unspecified"];
 
 function database() {
@@ -28,9 +30,9 @@ function fill<T>(rows: T[], first: string, length: number, week: (row: T) => str
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
-/** The federal files go on for some weeks after the last complete one, and InfoDengue stops at its last week. */
+/** Weekly counts up to `last`, the last nearly complete week, and the few that are still filling up. */
 function courseOf(rows: Record<string, unknown>[], disease: Disease, last: string): Course {
-  const length = weeksBetween(FIRST_RESPIRATORY, last) + 1 + (disease === "dengue" ? 0 : RESPIRATORY_DELAY), week = (r: Record<string, unknown>) => r.week as string;
+  const length = weeksBetween(FIRST_RESPIRATORY, last) + 1 + (disease === "dengue" ? FILLING.dengue : FILLING.federal), week = (r: Record<string, unknown>) => r.week as string;
   return {
     first: FIRST_RESPIRATORY, cases: fill(rows, FIRST_RESPIRATORY, length, week, (r) => r.cases as number),
     deaths: fill(rows, FIRST_RESPIRATORY, length, week, (r) => r.deaths as number),
@@ -39,12 +41,12 @@ function courseOf(rows: Record<string, unknown>[], disease: Disease, last: strin
 
 export async function readSnapshot(): Promise<Snapshot> {
   const sql = database();
-  const [forecasts, places, recent, state, breathing, breathingRegions, mpox, load, weekly, mpoxWeekly, tallies] = await sql.transaction([
-    sql`select level, id, last_week::text as week, chance, already, cases, from_own_cases, from_surroundings, from_season, from_history, from_place
+  const [forecasts, places, recent, state, breathing, breathingRegions, mpox, load, weekly, mpoxWeekly, tallies, ends] = await sql.transaction([
+    sql`select level, id, last_week::text as week, chance, from_own_cases, from_surroundings, from_season, from_history, from_place
         from forecasts where last_week = (select max(last_week) from forecasts)`,
     sql`select id, name, region_id, region, macroregion, altitude, population from municipalities order by id`,
-    sql`select municipality, week::text, notified from dengue_weekly
-        where week > (select max(last_week) from forecasts) - ${RECENT * 7}::int and week <= (select max(last_week) from forecasts)`,
+    sql`select municipality, w.week::text, notified from dengue_weekly w join complete_weeks c on c.disease = 'dengue'
+        where w.week > c.week - ${RECENT * 7}::int and w.week <= c.week`,
     sql`select week::text, sum(notified)::int as notified, sum(probable)::int as probable from dengue_weekly where week >= ${FIRST}::date group by week order by week`,
     sql`select week::text, virus, sum(cases)::int as cases, sum(deaths)::int as deaths, sum(intensive_care)::int as intensive
         from respiratory_weekly where week >= ${FIRST_RESPIRATORY}::date group by week, virus`,
@@ -57,46 +59,48 @@ export async function readSnapshot(): Promise<Snapshot> {
         where week >= ${FIRST_RESPIRATORY}::date group by disease, week`,
     sql`select 'mpox' as disease, week::text, cases, deaths from mpox_weekly`,
     sql`with counted as (
-          select w.*, case when disease = 'dengue' then (select max(last_week) from forecasts) else (select max(week) from respiratory_weekly) - ${RESPIRATORY_DELAY * 7}::int end as last
-          from disease_weekly w)
+          select w.*, c.week as last from disease_weekly w join complete_weeks c using (disease))
         select municipality, disease, (sum(cases) filter (where week > last - 28))::int as now,
           (sum(cases) filter (where week <= last - 28 and week > last - 56))::int as before, (sum(cases) filter (where week > last - 364))::int as year,
           (sum(cases) filter (where week <= last - 364))::int as year_before, (sum(deaths) filter (where week > last - 364))::int as deaths
         from counted where week <= last and week > last - 728 group by municipality, disease having sum(cases) > 0`,
+    sql`select disease, week::text from complete_weeks`,
   ], { readOnly: true });
   if (!forecasts.length) throw new Error("There is no forecast in the database: run pipeline.load");
 
   const lastWeek = forecasts[0].week as string;
-  const start = addWeeks(lastWeek, 1 - RECENT);
+  const complete = Object.fromEntries(ends.map((e) => [e.disease, e.week])) as Record<Disease, string>;
+  if (DISEASES.some((d) => !complete[d])) throw new Error("The database does not say how far each source goes: run pipeline.load");
+  const start = addWeeks(complete.dengue, 1 - RECENT);
   const recentOf = Map.groupBy(recent, (row) => row.municipality as number);
   const series = new Map(places.map((p) => [p.id as number, fill(recentOf.get(p.id) ?? [], start, RECENT, (r) => r.week, (r) => r.notified)]));
   const members = Map.groupBy(places, (p) => p.region_id as number);
   // The official names are mostly numbers, so each region also goes by its largest city.
   const regionName = new Map([...members].map(([id, list]) => [id, list.reduce((a, b) => (b.population > a.population ? b : a)).name as string]));
 
-  const shared = (f: Record<string, unknown>) => ({
-    chance: f.chance as number, already: f.already as boolean, cases: f.cases as number,
+  /** The chance stays as it was published. The counts come from the weekly table, like on every other screen. */
+  const shared = (f: Record<string, unknown>, weeks: number[], people: number) => ({
+    chance: f.chance as number, already: isOutbreak(sum(weeks.slice(-4)), people), cases: sum(weeks.slice(-4)), before: sum(weeks.slice(-8, -4)), recent: weeks, people,
     reasons: {
       own_cases: f.from_own_cases as number, surroundings: f.from_surroundings as number, season: f.from_season as number,
       history: f.from_history as number, place: f.from_place as number,
     },
   });
-  const previous = (weeks: number[]) => sum(weeks.slice(-8, -4));
   const place = new Map(places.map((p) => [p.id as number, p]));
 
   const municipalities: Place[] = forecasts.filter((f) => f.level === "municipality").map((f) => {
     const p = place.get(f.id)!, weeks = series.get(f.id)!;
     return {
-      ...shared(f), id: f.id, name: p.name, within: `Região de ${regionName.get(p.region_id)}`, region: p.region_id, macroregion: p.macroregion,
-      people: p.population, altitude: Math.round(p.altitude), before: previous(weeks), recent: weeks,
+      ...shared(f, weeks, p.population), id: f.id, name: p.name, within: `Região de ${regionName.get(p.region_id)}`, region: p.region_id, macroregion: p.macroregion,
+      altitude: Math.round(p.altitude),
     };
   });
   const regions: Place[] = forecasts.filter((f) => f.level === "region").map((f) => {
     const list = members.get(f.id)!;
     const weeks = Array.from({ length: RECENT }, (_, i) => sum(list.map((p) => series.get(p.id)![i])));
     return {
-      ...shared(f), id: f.id, name: regionName.get(f.id)!, within: `R${String(f.id % 1000).padStart(2, "0")} · ${list[0].macroregion}`, region: f.id, macroregion: list[0].macroregion,
-      people: sum(list.map((p) => p.population)), altitude: null, before: previous(weeks), recent: weeks,
+      ...shared(f, weeks, sum(list.map((p) => p.population))), id: f.id, name: regionName.get(f.id)!, within: `R${String(f.id % 1000).padStart(2, "0")} · ${list[0].macroregion}`, region: f.id, macroregion: list[0].macroregion,
+      altitude: null,
     };
   });
 
@@ -104,10 +108,10 @@ export async function readSnapshot(): Promise<Snapshot> {
   const lastProbable = state.filter((r) => r.probable > 0).at(-1)?.week as string;
   const lastBreath = breathing.reduce((a, r) => (r.week > a ? r.week : a), FIRST_RESPIRATORY) as string;
   const breaths = weeksBetween(FIRST_RESPIRATORY, lastBreath) + 1;
-  const lastComplete = addWeeks(lastBreath, -RESPIRATORY_DELAY);
+  const lastComplete = complete.covid;
   const virusOf = (name: string): Virus => (VIRUSES.includes(name as Virus) ? (name as Virus) : "unspecified");
   const outlook = (disease: Disease): Outlook => {
-    const last = disease === "dengue" ? lastWeek : lastComplete;
+    const last = complete[disease];
     const course = courseOf([...weekly, ...mpoxWeekly].filter((r) => r.disease === disease), disease, last);
     const end = weeksBetween(FIRST_RESPIRATORY, last) + 1, over = (values: number[], from: number, to: number) => sum(values.slice(end - from, end - to));
     return {
@@ -154,9 +158,9 @@ export async function readCourse(disease: Disease, level: Level, id: number): Pr
   const [rows, ends] = await database().transaction((sql) => [
     sql`select week::text, sum(cases)::int as cases, sum(deaths)::int as deaths from disease_weekly join municipalities m on m.id = municipality
         where disease = ${disease} and week >= ${FIRST_RESPIRATORY}::date and (case when ${level} = 'region' then m.region_id else m.id end) = ${id} group by week`,
-    sql`select (select max(last_week) from forecasts)::text as live, ((select max(week) from respiratory_weekly) - ${RESPIRATORY_DELAY * 7}::int)::text as federal`,
+    sql`select week::text from complete_weeks where disease = ${disease}`,
   ], { readOnly: true });
-  return courseOf(rows, disease, disease === "dengue" ? ends[0].live : ends[0].federal);
+  return courseOf(rows, disease, ends[0].week);
 }
 
 export async function readHistory(level: Level, id: number): Promise<History> {

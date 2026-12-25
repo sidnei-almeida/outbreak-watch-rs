@@ -13,12 +13,14 @@ export type Place = {
   people: number;
   altitude: number | null;
   chance: number;
+  /** The last four nearly complete weeks are at outbreak level. */
   already: boolean;
+  /** Cases in the last four nearly complete weeks. */
   cases: number;
-  /** Cases in the four weeks before the last four. */
+  /** Cases in the four weeks before those. */
   before: number;
   reasons: Reasons;
-  /** Notified cases of the last 26 weeks. */
+  /** Notified cases of the last 26 nearly complete weeks. */
   recent: number[];
 };
 

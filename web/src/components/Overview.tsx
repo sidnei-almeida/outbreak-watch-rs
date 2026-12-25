@@ -155,7 +155,7 @@ function Place({ name, disease, tally, state, path, four, until, lastComplete, m
       <div className="row"><h4>{macro ? "Casos por semana no estado inteiro" : "Casos por semana"}</h4><Segmented label="Período" value={range} options={[["52", "1 ano"], ["156", "3 anos"], ["9999", "Desde 2019"]]} onChange={setRange} /></div>
       {shown ? (
         <>
-          <Columns first={shown.first} weeks={Number(range)} complete={disease === "dengue" ? addWeeks(lastComplete, -2) : lastComplete} label={`${DISEASE[disease].name} por semana, ${name}`}
+          <Columns first={shown.first} weeks={Number(range)} complete={lastComplete} label={`${DISEASE[disease].name} por semana, ${name}`}
             series={[{ name: "Casos", color: "#5b9fd0", values: shown.cases }]} extra={(i) => [["Mortes", count(shown.deaths[i])]]} />
           <Years course={shown} />
         </>

@@ -24,7 +24,7 @@ export function Method({ scores, data }: { scores: Record<Level, Scores>; data: 
         <div className="scroll prose">
           <h3>O que é um caso</h3>
           <p>Dengue são as notificações que o InfoDengue reúne. Chikungunya e zika são casos prováveis: todos os notificados, menos os descartados. Covid, influenza e VSR são só internações e casos graves, porque os casos leves não são contados. Mpox são casos confirmados em laboratório, por macrorregião, para não apontar ninguém.</p>
-          <p>Fora a dengue, as três semanas mais novas ficam fora das contas, porque ainda estão chegando.</p>
+          <p>As semanas mais novas ficam fora das contas, porque ainda estão chegando: duas na dengue, três nas outras. Na previsão da dengue elas entram, com o atraso descontado.</p>
           <h3>O que é um surto</h3>
           <p>A previsão é só para dengue. Um surto são pelo menos 100 casos prováveis por 100 mil habitantes em quatro semanas, e no mínimo cinco casos. O primeiro número é o limite que o Ministério da Saúde usa para incidência média.</p>
           <h3>De onde vem</h3>
