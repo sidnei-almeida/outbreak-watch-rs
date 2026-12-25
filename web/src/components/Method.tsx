@@ -22,7 +22,7 @@ export function Method({ scores, data }: { scores: Record<Level, Scores>; data: 
       <Panel title="Como a previsão é feita">
         <div className="scroll prose">
           <h3>O que é um surto aqui</h3>
-          <p>Pelo menos 100 casos prováveis por 100 mil habitantes em quatro semanas, e no mínimo cinco casos. O primeiro número é o limite que o Ministério da Saúde usa para incidência média.</p>
+          <p>A previsão é só para dengue. Um surto são pelo menos 100 casos prováveis por 100 mil habitantes em quatro semanas, e no mínimo cinco casos. O primeiro número é o limite que o Ministério da Saúde usa para incidência média.</p>
           <h3>De onde vem</h3>
           <p>O InfoDengue conta as notificações de cada semana. Os registros do Ministério da Saúde chegam semanas depois e dizem quais eram casos prováveis: eles são o gabarito. O último caso provável no arquivo federal é da semana de {longDate(data.dengue.lastProbable)}.</p>
           <h3>O que o modelo olha</h3>

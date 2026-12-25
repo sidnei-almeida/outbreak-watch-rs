@@ -57,13 +57,13 @@ function Screen({ film, data, scores }: { film: Film; data: Snapshot; scores: Sc
   const top = Math.max(...perWeek), season = seasonOf(weeks[at]);
   return (
     <div className="replay">
-      <Panel title="O que o modelo dizia" note={`Com os dados disponíveis em ${longDate(addDays(weeks[at], 6))}`}>
+      <Panel title="Dengue: o que o modelo dizia" note={`Com os dados disponíveis em ${longDate(addDays(weeks[at], 6))}`}>
         <div className="map-box"><StateMap label="Chance prevista naquela semana" level="municipality" color={saidColor} onHover={hover} /><Legend items={RISK.map((b) => ({ color: b.color, text: b.text }))} /></div>
       </Panel>
-      <Panel title="O que aconteceu" note={`Surtos entre ${span(addWeeks(weeks[at], 1), 4).replace(" – ", " e ")}`}>
+      <Panel title="Dengue: o que aconteceu" note={`Surtos entre ${span(addWeeks(weeks[at], 1), 4).replace(" – ", " e ")}`}>
         <div className="map-box"><StateMap label="Municípios que tiveram surto" level="municipality" color={wasColor} onHover={hover} /><Legend items={[{ color: HAPPENED, text: "Teve surto" }, { color: QUIET, text: "Sem surto" }]} /></div>
       </Panel>
-      <Panel title="Linha do tempo" className="timeline" note="Municípios em surto, semana a semana"
+      <Panel title="Linha do tempo" className="timeline" note="Municípios em surto de dengue, semana a semana"
         tools={<Segmented label="Temporada" value={String(season)} options={seasons.map((s) => [String(s), `${s - 1}/${String(s).slice(2)}`])} onChange={(s) => { setPlaying(false); const i = weeks.findIndex((w) => seasonOf(w) === Number(s)); setAt(Math.min(weeks.length - 1, i + 20)); }} />}>
         <div className="player">
           <button type="button" className="play" aria-label={playing ? "Pausar" : "Reproduzir"} onClick={() => { if (!playing && at === weeks.length - 1) setAt(0); setPlaying(!playing); }}>

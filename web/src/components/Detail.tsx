@@ -40,7 +40,7 @@ export function Detail({ level, place, lastWeek }: { level: Level; place: Place;
       </div>
       <div className="figure">
         <div><strong>{percent(place.chance)}</strong><span><i style={{ background: risk.color }} />{risk.name}</span></div>
-        <p>Chance de surto entre {span(addWeeks(lastWeek, 1), 4).replace(" – ", " e ")}</p>
+        <p>Surto de dengue entre {span(addWeeks(lastWeek, 1), 4).replace(" – ", " e ")}</p>
         <dl>
           <div><dt>Casos em 4 semanas</dt><dd>{count(place.cases)}</dd></div>
           <div><dt>Por 100 mil hab.</dt><dd>{decimal(per100k(place.cases, place.people))}</dd></div>

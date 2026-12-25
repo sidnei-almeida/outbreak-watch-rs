@@ -67,7 +67,7 @@ function Situation({ data, scores }: { data: Snapshot; scores: Record<Level, Sco
     <div className="situation">
       <Figures data={data} />
       <Panel
-        title="Mapa de risco" className="map-panel" note={metric === "chance" ? `Chance de surto, ${span(addWeeks(data.lastWeek, 1), 4)}` : `Casos por 100 mil, ${span(addWeeks(data.lastWeek, -3), 4)}`}
+        title="Risco de dengue" className="map-panel" note={span(addWeeks(data.lastWeek, metric === "chance" ? 1 : -3), 4)}
         tools={<><Segmented label="Nível" value={level} options={[["municipality", "Municípios"], ["region", "Regiões"]]} onChange={setLevel} /><Segmented label="Medida" value={metric} options={[["chance", "Chance"], ["rate", "Incidência"]]} onChange={setMetric} /></>}
       >
         <div className="map-box">
@@ -87,7 +87,7 @@ function Situation({ data, scores }: { data: Snapshot; scores: Record<Level, Sco
       <Panel title="Internações respiratórias" className="breath" tools={<Legend items={stacks.map((v) => ({ color: v.color, text: v.name }))} />}>
         <Columns first={data.respiratory.first} weeks={52} complete={data.respiratory.lastComplete} series={stacks} label="Internações respiratórias por semana e vírus" />
       </Panel>
-      <Panel title="Antecedência dos avisos" className="trust" note="Primeiros surtos avisados com 10% ou mais, por região">
+      <Panel title="Antecedência dos avisos" className="trust" note="Primeiros surtos de dengue avisados, por região">
         <LeadBars lead={scores.region.lead} />
       </Panel>
     </div>
@@ -105,10 +105,10 @@ function Figures({ data }: { data: Snapshot }) {
   const lastMpox = mpox.at(-1);
   return (
     <dl className="figures">
-      <div><dt>Risco no estado</dt><dd><i style={{ background: risk.color }} />{risk.name}</dd><p>Até {percent(topRegion.chance)}, em {topRegion.name}</p></div>
+      <div><dt>Risco de dengue no estado</dt><dd><i style={{ background: risk.color }} />{risk.name}</dd><p>Até {percent(topRegion.chance)}, em {topRegion.name}</p></div>
       <div><dt>Notificações de dengue</dt><dd>{count(cases)}<Spark values={dengue.notified.slice(-26)} /></dd><p>{moved.text} contra as 4 semanas anteriores</p></div>
       <div><dt>Municípios em atenção</dt><dd>{watched}<small>de {municipalities.length}</small></dd><p>Chance de 5% ou mais até {shortDate(addDays(lastWeek, 34))}</p></div>
-      <div><dt>Maior chance de surto</dt><dd>{percent(top.chance)}</dd><p>{top.name}, {count(top.cases)} casos em 4 semanas</p></div>
+      <div><dt>Maior chance de dengue</dt><dd>{percent(top.chance)}</dd><p>{top.name}, {count(top.cases)} casos em 4 semanas</p></div>
       <div><dt>Internações respiratórias</dt><dd>{count(breath)}<Spark values={weekly.slice(-26)} /></dd><p>{breathMoved.text}, 4 semanas até {shortDate(addDays(respiratory.lastComplete, 6))}</p></div>
       {lastMpox && <div><dt>Mpox em {lastMpox.year}</dt><dd>{count(lastMpox.confirmed)}</dd><p>Casos confirmados no arquivo federal</p></div>}
     </dl>
