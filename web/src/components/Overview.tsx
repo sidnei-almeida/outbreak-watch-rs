@@ -107,12 +107,12 @@ export function Overview({ data }: { data: Snapshot }) {
             <button key={d} type="button" aria-pressed={d === disease} onClick={() => setDisease(d)}>
               <span className="term">{DISEASE[d].name}</span>
               <span className="big">{count(o.tally[0])}<Spark values={o.state.cases.slice(end - 26, end)} /></span>
-              <span className="fine">{change(o.tally[0], o.tally[1]).text}, 4 semanas até {shortDate(addDays(o.lastComplete, 6))}</span>
+              <span className="fine">{o.tally[0] + o.tally[1] > 0 && `${change(o.tally[0], o.tally[1]).text}, `}4 semanas até {shortDate(addDays(o.lastComplete, 6))}</span>
             </button>
           );
         })}
       </div>
-      <Panel title={`${about.name} no RS`} className="map-panel" note={next ? "Chance de mês em alta" : rare ? `Por 100 mil, ${period}` : "Por 100 mil habitantes"}
+      <Panel title={`${about.name} no RS`} className="map-panel" note={next ? "Chance" : rare ? `Por 100 mil, ${period}` : "Por 100 mil"}
         tools={!rare && <><Segmented label="Nível" value={level} options={[["region", "Regiões"], ["municipality", "Municípios"]]} onChange={setLevel} /><Segmented label="Período" value={forecast || frame !== "next" ? frame : "year"} options={[["now", "4 semanas"], ["year", "12 meses"], ...(forecast ? [["next", "Previsão"] as [Window, string]] : [])]} onChange={setFrame} /></>}>
         <div className="map-box">
           <StateMap label={`Mapa do Rio Grande do Sul, ${about.name}`} level={rare ? "region" : level} color={color} selected={mapped} onHover={hover}

@@ -1,6 +1,6 @@
 # Outbreak Watch RS
 
-Where the next dengue outbreaks may appear in Rio Grande do Sul, Brazil: the chance for each of its 497 municipalities and 30 health regions over the next four weeks, from open public health data. Covid, mpox, influenza, RSV, chikungunya and zika are counted beside it, without a forecast.
+Where the next dengue outbreaks may appear in Rio Grande do Sul, Brazil: the chance for each of its 497 municipalities and 30 health regions over the next four weeks, from open public health data. RSV has a smaller forecast by region. Covid, mpox, influenza, chikungunya and zika are counted beside them.
 
 This is an independent study, not an official health alert.
 
@@ -62,6 +62,7 @@ uv run python -m pipeline.sources     # about 1.6 GB on the first run
 uv run python -m pipeline.clean
 uv run python -m pipeline.places
 uv run python -m pipeline.forecast    # add "test" to repeat the backtest
+uv run python -m pipeline.rsv         # the same
 uv run --env-file .env python -m pipeline.load
 
 cd web

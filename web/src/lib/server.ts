@@ -66,7 +66,7 @@ export async function readSnapshot(): Promise<Snapshot> {
         from counted where week <= last and week > last - 728 group by municipality, disease having sum(cases) > 0`,
     sql`select disease, week::text from complete_weeks`,
     sql`select region_id, chance, first_week::text as first from region_forecasts
-        where disease = 'rsv' and first_week = (select max(first_week) from region_forecasts where disease = 'rsv')`,
+        where disease = 'rsv' and first_week = (select max(first_week) from region_forecasts where disease = 'rsv') and first_week + 28 > current_date`,
   ], { readOnly: true });
   if (!forecasts.length) throw new Error("There is no forecast in the database: run pipeline.load");
 
