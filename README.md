@@ -1,3 +1,62 @@
 # Outbreak Watch RS
 
-Risk of dengue and respiratory outbreaks in the 497 municipalities of Rio Grande do Sul, Brazil, from open public health data. Work in progress.
+Where the next dengue outbreaks may appear in Rio Grande do Sul, Brazil: the chance for each of its 497 municipalities and 30 health regions over the next four weeks, from open public health data. Severe respiratory cases and mpox are shown without a forecast.
+
+This is an independent study, not an official health alert.
+
+![The dashboard](docs/dashboard.png)
+
+## What counts as an outbreak
+
+At least 100 probable cases per 100,000 people in four weeks, and at least five cases. The first number is where the Ministry of Health starts calling an incidence medium.
+
+## How well it works
+
+Each season, October to September, was predicted by a model trained only on the seasons before it, with the newest weeks as incomplete as they were at the time. Average precision, from 0 to 1:
+
+| | Simple rule: current cases | Model |
+|---|---|---|
+| Municipalities, all outbreaks | 0.61 | 0.75 |
+| Municipalities, only new outbreaks | 0.08 | 0.30 |
+| Health regions, all outbreaks | 0.69 | 0.83 |
+| Health regions, only new outbreaks | 0.17 | 0.44 |
+
+Share of a season's first outbreaks that had a chance of 10% or more beforehand:
+
+| | 4 weeks before | 3 | 2 | 1 |
+|---|---|---|---|---|
+| Health regions | 58% | 67% | 85% | 93% |
+| Municipalities | 38% | 49% | 62% | 75% |
+
+In a small town an outbreak can be six cases with none before them, so regions are easier to predict than municipalities. Regional chances between 15% and 70% run somewhat high. This week's weather, El Niño, and data from the two neighbouring states were tested and did not help ([notes](research/south-region.md)).
+
+The replay screen puts every past forecast beside what happened:
+
+![The replay of February 2024](docs/replay.png)
+
+## How it runs
+
+- `pipeline/` downloads the sources, cleans them, trains the models and loads weekly counts into Postgres. GitHub Actions runs it on Tuesdays and Fridays. Forecasts already published are never rewritten.
+- `web/` is the dashboard, in Next.js. It reads the database once an hour at most.
+- Individual health records stay in `data/`, outside the repository and the database. Only counts by week and municipality are stored.
+
+```sh
+uv sync
+cp .env.example .env                  # NEON_URL, a Postgres connection string
+uv run python -m pipeline.sources     # about 1.6 GB on the first run
+uv run python -m pipeline.clean
+uv run python -m pipeline.places
+uv run python -m pipeline.forecast    # add "test" to repeat the backtest
+uv run --env-file .env python -m pipeline.load
+
+cd web
+npm ci
+cp ../.env .env.local
+npm run dev
+```
+
+`npm run map` redraws the map from the official borders.
+
+## Sources
+
+[InfoDengue](https://info.dengue.mat.br) for the weekly notifications. [Ministry of Health](https://dadosabertos.saude.gov.br) for dengue, severe respiratory and mpox records. [IBGE](https://servicodados.ibge.gov.br/api/docs) for population and borders. [NASA POWER](https://power.larc.nasa.gov) for climate, [NOAA](https://www.cpc.ncep.noaa.gov) for El Niño, [Open-Meteo](https://open-meteo.com) for altitude.

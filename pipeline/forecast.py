@@ -11,6 +11,7 @@ import json
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from itertools import pairwise
 from multiprocessing import get_context
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -40,6 +41,8 @@ from pipeline.panel import (
 )
 
 RESULTS = Path("research/results")
+SITE_FILES = Path("web/public/data")
+BANDS = (0, 0.02, 0.05, 0.1, 0.2, 0.4, 0.6, 0.8, 1.01)
 # Three years of history come before the first example.
 FIRST_EXAMPLE = 156
 TEST_SEASONS = range(2019, 2027)
@@ -177,6 +180,63 @@ def report(result: dict) -> dict:
     return out
 
 
+def bands(result: dict, method: str) -> list[dict]:
+    """What happened after each range of chances. Honest chances come true as often as they say."""
+    chance, truth = result[method], result["outbreak"]
+    out = []
+    for low, high in pairwise(BANDS):
+        here = (chance >= low) & (chance < high)
+        if here.any():
+            out.append({"from": low, "to": min(high, 1), "said": round(float(chance[here].mean()), 4),
+                        "happened": round(float(truth[here].mean()), 4), "examples": int(here.sum())})
+    return out
+
+
+def lead_times(result: dict, method: str, series: Series, chance: float = 0.1) -> list[dict]:
+    """Of each place's first outbreak of a season, the share that had a warning at least so many weeks before.
+
+    A week in which the place already looked like it was in an outbreak is not a warning."""
+    weeks, places = np.unique(result["week"]), np.unique(result["municipality"])
+    shape = (len(places), len(weeks))
+    order = np.lexsort((result["week"], result["municipality"]))
+    said, truth, already = (result[name][order].reshape(shape) for name in (method, "outbreak", "already"))
+    seasons = result["season"][order].reshape(shape)[0]
+    position = {week: i for i, week in enumerate(weeks)}
+    warned = {4: [], 3: [], 2: [], 1: []}
+    for season in np.unique(seasons):
+        here = np.flatnonzero(seasons == season)
+        for row, place in enumerate(places):
+            if not truth[row, here].any():
+                continue
+            first = here[np.argmax(truth[row, here])]
+            if already[row, here[0]:first + 1].any():
+                continue
+            week = weeks[first]
+            months = [series.truth[place, w - AHEAD + 1:w + 1].sum() for w in range(week + 1, week + AHEAD + 1)]
+            reached = week + 1 + int(np.argmax(is_outbreak(np.array(months), series.population[place, week])))
+            seen = False
+            for lead, hits in warned.items():
+                at = position.get(reached - lead)
+                if at is not None and seasons[at] == season and not already[row, at] and said[row, at] >= chance:
+                    seen = True
+                hits.append(seen)
+    return [{"weeks": lead, "warned": round(float(np.mean(hits)), 3), "outbreaks": len(hits)} for lead, hits in warned.items()]
+
+
+def write_replay(result: dict, method: str, series: Series) -> None:
+    """The backtest week by week, for the dashboard: one byte of chance and one of truth for each municipality."""
+    order = np.lexsort((result["week"], result["municipality"]))
+    weeks = np.unique(result["week"])
+    shape = (len(result["week"]) // len(weeks), len(weeks))
+    chance = np.round(result[method][order].reshape(shape) * 250).astype(np.uint8)
+    truth = result["outbreak"][order].reshape(shape).astype(np.uint8)
+    SITE_FILES.mkdir(parents=True, exist_ok=True)
+    (SITE_FILES / "replay.bin").write_bytes(chance.T.tobytes() + truth.T.tobytes())
+    (SITE_FILES / "replay.json").write_text(json.dumps({
+        "ids": series.places["id"].to_list(), "weeks": [series.weeks[w].isoformat() for w in weeks],
+    }, separators=(",", ":")))
+
+
 def show(summary: dict) -> None:
     for group, part in summary.items():
         print(f"\n{group}: {part['outbreaks']} outbreaks in {part['examples']} weeks of one place")
@@ -197,10 +257,16 @@ def main(what: str = "") -> None:
         print(forecast.join(data["series"].places.select("id", "name"), on="id").sort("chance", descending=True)
               .select("name", "chance", "already", "cases").head(6))
         if what == "test":
-            summary = report(backtest(data))
+            result = backtest(data)
+            summary = report(result)
             show(summary)
+            summary |= {"method": method, "bands": bands(result, method), "lead": lead_times(result, method, data["series"])}
+            if level == "municipalities":
+                write_replay(result, method, data["series"])
             RESULTS.mkdir(parents=True, exist_ok=True)
             (RESULTS / f"dengue-{level}.json").write_text(json.dumps(summary, indent=1))
+            # The dashboard is built from its own folder, so it keeps a copy.
+            (Path("web/src/data") / f"scores-{level}.json").write_text(json.dumps(summary, separators=(",", ":")))
 
 
 if __name__ == "__main__":

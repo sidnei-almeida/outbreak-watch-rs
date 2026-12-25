@@ -1,0 +1,57 @@
+export type Level = "municipality" | "region";
+
+/** What raised or lowered a chance, in log-odds against an average week and place. */
+export type Reasons = { own_cases: number; surroundings: number; season: number; history: number; place: number };
+
+export type Place = {
+  id: number;
+  name: string;
+  /** For a municipality, its health region. For a region, its macroregion. */
+  within: string;
+  region: number;
+  people: number;
+  altitude: number | null;
+  chance: number;
+  already: boolean;
+  cases: number;
+  /** Cases in the four weeks before the last four. */
+  before: number;
+  reasons: Reasons;
+  /** Notified cases of the last 26 weeks. */
+  recent: number[];
+};
+
+export type Virus = "covid" | "influenza" | "rsv" | "other virus" | "unspecified";
+
+export type Snapshot = {
+  /** The Sunday that starts the last week with data. */
+  lastWeek: string;
+  loadedAt: string;
+  municipalities: Place[];
+  regions: Place[];
+  /** The whole state, by week, from the first Sunday of 2015. */
+  dengue: { first: string; notified: number[]; probable: number[]; lastProbable: string };
+  respiratory: {
+    first: string;
+    byVirus: Record<Virus, number[]>;
+    deaths: number[];
+    intensive: number[];
+    /** By region, in the last four complete weeks and the four before. */
+    regions: { id: number; cases: number; before: number; intensive: number; deaths: number }[];
+    lastComplete: string;
+  };
+  mpox: { year: number; confirmed: number }[];
+};
+
+export type History = { first: string; notified: number[]; probable: number[] };
+
+export type Method = "calendar" | "current" | "line" | "trees" | "both";
+type Score = { brier: number; precision: number; auc: number };
+type Group = { examples: number; outbreaks: number; methods: Record<Method, Score>; seasons: Record<string, { outbreaks: number } & Record<Method, Score>> };
+export type Scores = {
+  all: Group;
+  new: Group;
+  method: Method;
+  bands: { from: number; to: number; said: number; happened: number; examples: number }[];
+  lead: { weeks: number; warned: number; outbreaks: number }[];
+};

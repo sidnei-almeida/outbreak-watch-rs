@@ -512,5 +512,86 @@
     }
    }
   }
- }
+ },
+ "method": "both",
+ "bands": [
+  {
+   "from": 0,
+   "to": 0.02,
+   "said": 0.0012,
+   "happened": 0.0031,
+   "examples": 183689
+  },
+  {
+   "from": 0.02,
+   "to": 0.05,
+   "said": 0.0317,
+   "happened": 0.0478,
+   "examples": 6468
+  },
+  {
+   "from": 0.05,
+   "to": 0.1,
+   "said": 0.0708,
+   "happened": 0.0897,
+   "examples": 3399
+  },
+  {
+   "from": 0.1,
+   "to": 0.2,
+   "said": 0.1428,
+   "happened": 0.1655,
+   "examples": 2652
+  },
+  {
+   "from": 0.2,
+   "to": 0.4,
+   "said": 0.2866,
+   "happened": 0.3096,
+   "examples": 2348
+  },
+  {
+   "from": 0.4,
+   "to": 0.6,
+   "said": 0.4963,
+   "happened": 0.5425,
+   "examples": 1657
+  },
+  {
+   "from": 0.6,
+   "to": 0.8,
+   "said": 0.7022,
+   "happened": 0.7183,
+   "examples": 1402
+  },
+  {
+   "from": 0.8,
+   "to": 1,
+   "said": 0.9098,
+   "happened": 0.9462,
+   "examples": 2155
+  }
+ ],
+ "lead": [
+  {
+   "weeks": 4,
+   "warned": 0.378,
+   "outbreaks": 537
+  },
+  {
+   "weeks": 3,
+   "warned": 0.492,
+   "outbreaks": 537
+  },
+  {
+   "weeks": 2,
+   "warned": 0.622,
+   "outbreaks": 537
+  },
+  {
+   "weeks": 1,
+   "warned": 0.747,
+   "outbreaks": 537
+  }
+ ]
 }

@@ -150,6 +150,7 @@ def main() -> None:
     for name, table in tables.items():
         table.write_parquet(CLEAN / f"{name}.parquet")
         print(f"{name}: {table.height} rows")
+    data.select("id", "region_id").write_csv(CLEAN / "regions.csv")  # for the dashboard's map
 
 
 if __name__ == "__main__":
