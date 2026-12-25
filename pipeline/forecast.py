@@ -3,23 +3,27 @@
 The backtest is rolling-origin: each season, from October to September, is predicted by models trained only on
 earlier ones, seeing each week as incomplete as it was. The model has to beat two simple rules to be worth showing.
 
-Usage: uv run python -m pipeline.forecast
+Usage: uv run python -m pipeline.forecast         this week's forecast
+       uv run python -m pipeline.forecast test    also repeats the backtest
 """
 
 import json
 import os
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+import polars as pl
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from pipeline.clean import CLEAN
 from pipeline.panel import AHEAD, MAX_DELAY, as_seen, features, is_outbreak, load, records, reported_share, season_of, targets
 
 RESULTS = Path("research/results")
@@ -27,6 +31,9 @@ RESULTS = Path("research/results")
 FIRST_EXAMPLE = 156
 TEST_SEASONS = range(2019, 2027)
 CALENDAR = ["season_sin", "season_cos", "usual_temperature"]
+# Tried and dropped. With few big epidemics to learn from, this year's weather and the ocean made the forecast
+# slightly worse in most seasons. Altitude and the usual temperature already say where and when it is warm enough.
+LEFT_OUT = ["el_nino", "temperature_4", "temperature_12", "minimum_4", "humidity_4", "rain_4", "rain_12", "warmer_than_usual"]
 CURRENT = ["expected_4", "last_4", "cases_4", "people"]
 
 
@@ -50,7 +57,8 @@ def dataset() -> dict:
     x = np.stack([table[name] for name in names], axis=2).astype(np.float32)
     seasons = np.array([season_of(week) for week in series.weeks])
     already = is_outbreak(np.expm1(table["cases_4"]), series.population)
-    return {"series": series, "last_truth": series.last_truth, "x": x, "names": names, "ahead": ahead, "outbreak": outbreak, "seasons": seasons, "already": already}
+    return {"series": series, "last_truth": series.last_truth, "x": x, "names": names,
+            "used": [name for name in names if name not in LEFT_OUT], "ahead": ahead, "outbreak": outbreak, "seasons": seasons, "already": already}
 
 
 def rows(data: dict, weeks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -64,7 +72,7 @@ def test_season(data: dict, season: int) -> dict:
     # The last examples need their four weeks to be over, and their records to have arrived.
     train = index[(index >= FIRST_EXAMPLE) & (index < test[0] - AHEAD - MAX_DELAY)]
     (x, y), (x_test, y_test) = rows(data, train), rows(data, test)
-    columns = {"calendar": CALENDAR, "current": CURRENT, "line": data["names"], "trees": data["names"]}
+    columns = {"calendar": CALENDAR, "current": CURRENT, "line": data["used"], "trees": data["used"]}
     out = {"season": np.full(len(y_test), season), "outbreak": y_test, "already": data["already"][:, test].reshape(-1),
            "municipality": np.repeat(np.arange(data["x"].shape[0]), len(test)), "week": np.tile(test, data["x"].shape[0])}
     for name, used in columns.items():
@@ -81,7 +89,7 @@ WORKERS = 4
 
 def _run(folder: str, season: int) -> dict:
     data = {path.stem: np.load(path, mmap_mode="r") for path in Path(folder).glob("*.npy")}
-    data["names"] = data["names"].tolist()
+    data["names"], data["used"] = data["names"].tolist(), data["used"].tolist()
     return test_season(data, season)
 
 
@@ -89,11 +97,28 @@ def backtest(data: dict, seasons=TEST_SEASONS) -> dict:
     """Each season in its own process. They are started clean, because copies of a process with threads can freeze."""
     os.environ["OMP_NUM_THREADS"] = str(max(1, (os.cpu_count() or 4) // WORKERS))
     with TemporaryDirectory() as folder:
-        for name in ("x", "outbreak", "seasons", "already", "last_truth", "names"):
+        for name in ("x", "outbreak", "seasons", "already", "last_truth", "names", "used"):
             np.save(f"{folder}/{name}.npy", np.asarray(data[name]))
         with ProcessPoolExecutor(WORKERS, mp_context=get_context("spawn")) as pool:
             parts = list(pool.map(_run, [folder] * len(seasons), seasons))
     return {key: np.concatenate([part[key] for part in parts]) for key in parts[0]}
+
+
+def current(data: dict) -> pl.DataFrame:
+    """The chance for the four weeks after the last one with data, from models trained on everything before it."""
+    series = data["series"]
+    index = np.arange(len(data["seasons"]))
+    x, y = rows(data, index[(index >= FIRST_EXAMPLE) & (index + AHEAD <= series.last_truth)])
+    use = [data["names"].index(name) for name in data["used"]]
+    now = data["x"][:, series.last_signal][:, use]
+    chance = np.mean([model.fit(x[:, use], y).predict_proba(now)[:, 1] for model in (trees(), line())], axis=0)
+    people = series.population[:, series.last_signal]
+    return pl.DataFrame({
+        "municipality": series.places["id"], "last_week": [series.weeks[series.last_signal]] * len(chance),
+        "chance": chance.round(4), "already": data["already"][:, series.last_signal],
+        "cases": series.signal[:, series.last_signal - AHEAD + 1:series.last_signal + 1].sum(axis=1).astype(int),
+        "population": people.astype(int),
+    })
 
 
 def scores(y: np.ndarray, p: np.ndarray) -> dict:
@@ -125,8 +150,14 @@ def show(summary: dict) -> None:
                 f"{line_[name]['brier']:>11.4f} {line_[name]['precision']:>8.3f}" for name in METHODS))
 
 
-def main() -> None:
+def main(what: str = "") -> None:
     data = dataset()
+    forecast = current(data)
+    forecast.write_parquet(CLEAN / "forecast.parquet")
+    names = data["series"].places.select(municipality="id", name="name")
+    print(forecast.join(names, on="municipality").sort("chance", descending=True).head(12))
+    if what != "test":
+        return
     summary = report(backtest(data))
     show(summary)
     RESULTS.mkdir(parents=True, exist_ok=True)
@@ -134,4 +165,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main(*sys.argv[1:2])
