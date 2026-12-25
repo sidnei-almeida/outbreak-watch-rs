@@ -2,7 +2,7 @@
 
 Where the next outbreaks may appear in Rio Grande do Sul, Brazil, from open public health data. Seven diseases, each with a forecast for four weeks, alerts on the map, and every month since the first record: dengue by municipality (497) and health region (30), and covid, mpox, influenza, RSV, chikungunya and zika by region.
 
-This is an independent study, not an official health alert.
+Live at [outbreak-watch-rs.vercel.app](https://outbreak-watch-rs.vercel.app), in Portuguese. This is an independent study, not an official health alert.
 
 ![The seven diseases side by side: a map of the regions with more than one alert, one line for each disease, and every region as a tile](docs/general.png)
 
@@ -82,10 +82,14 @@ The replay screen puts every past forecast beside what happened:
 
 ![The replay of the 2023/24 season, what the forecast said beside what happened](docs/replay.png)
 
+The method page explains each disease in the same six steps, from its sources to where it fails:
+
+![How covid is forecast: its sources by year, what the model looks at, and how often its alerts came true](docs/method.png)
+
 ## How it runs
 
 - `pipeline/` downloads the sources, cleans them, trains the models and loads weekly counts into Postgres. GitHub Actions runs it on Tuesdays and Fridays. Forecasts already published are never rewritten.
-- `web/` is the dashboard, in Next.js. It reads the database once an hour at most.
+- `web/` is the dashboard, in Next.js. It reads the database once an hour at most. `vercel deploy --prod`, from the root of the repository, publishes it.
 - Individual health records stay in `data/`, outside the repository and the database. Only counts by week and municipality are stored.
 
 ```sh
