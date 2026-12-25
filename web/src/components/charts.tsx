@@ -2,8 +2,8 @@
 
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { scaleLinear, scaleLog, scaleSqrt } from "d3-scale";
-import { fit, shape, type Dot, unlit } from "@/lib/dots";
 import { addWeeks, count, epiWeek, longDate, monthName, seasonOf, weeksBetween } from "@/lib/format";
+import { bars, board, brief, column, next, whole, type Bar, type Board } from "@/lib/led";
 import { C } from "@/lib/palette";
 import { monthsOf } from "@/lib/months";
 import { band, heatBands, REASONS, VIRUS } from "@/lib/scales";
@@ -58,10 +58,8 @@ function yearTicks(first: string, from: number, to: number, room: number) {
   return ticks.filter((_, i) => i % every === 0);
 }
 
-type Stack = { name: string; color: string; values: number[] };
-
 /** Numbers that travel to their new value instead of jumping there. A list of another length rises from the ground. */
-function useGlide(goal: number[] | null): number[] | null {
+export function useGlide(goal: number[] | null): number[] | null {
   const [now, setNow] = useState<number[]>([]), last = useRef(now);
   useEffect(() => {
     if (!goal) return;
@@ -78,71 +76,134 @@ function useGlide(goal: number[] | null): number[] | null {
   return goal && now.length === goal.length ? now : null;
 }
 
-/**
- * Weeks as columns of pixels, each one worth the same number of cases. `under` hangs below the line, away from the others.
- * The last four complete weeks are the bright ones, and those after `complete` are still filling up.
- */
-export function Columns({ first, series, under, weeks, complete, label, extra, noun = ["caso", "casos"], stale }: {
-  first: string; series: Stack[]; under?: Stack; weeks: number; complete?: string; label: string; extra?: (index: number) => [string, string][]; /** What a dot counts. */ noun?: [string, string]; /** The numbers are of the place before, and the new ones are on their way. */ stale?: boolean;
+/** What a row of lights is worth, in words. */
+export const worthOf = ({ worth }: Board, [one, many]: [string, string]) => `1 linha = ${count(worth)} ${worth === 1 ? one : many}`;
+
+/** A panel of lights. The ones that are off are there too, and each layer turns some of them on. The dark between the lights is drawn once, over everything. */
+export function Lights({ panel, xs, wide, across, layers, over }: { panel: Board; xs: number[]; wide: number; across: number; layers: { name: string; bars: Bar[] }[]; over?: number | null }) {
+  const { pitch, gap, rows, base } = panel, left = xs[0], room = xs[xs.length - 1] + wide - left;
+  const off = useMemo(() => bars(xs.map((x) => ({ x, from: 0, to: rows })), wide, panel), [xs, wide, rows, panel]);
+  const dark = useMemo(() => {
+    // Both run the same way round, so that where they cross stays dark.
+    const upright = across > 1 ? xs.flatMap((x) => Array.from({ length: across - 1 }, (_, k) => `M${x + (k + 1) * pitch - gap} ${base - rows * pitch}h${gap}V${base}h${-gap}z`)) : [];
+    return [...Array.from({ length: rows }, (_, k) => `M${left} ${base - (k + 1) * pitch}h${room}v${gap}h${-room}z`), ...upright].join("");
+  }, [xs, across, pitch, gap, rows, base, left, room]);
+  return (
+    <g className="lights">
+      <path className="off" d={off} />
+      {over !== null && over !== undefined && xs[over] !== undefined && <rect className="aim" x={xs[over]} width={wide} y={base - rows * pitch} height={rows * pitch} />}
+      {layers.map((l) => <path key={l.name} className={l.name} d={bars(l.bars, wide, panel)} />)}
+      <path className="dark" d={dark} />
+    </g>
+  );
+}
+
+/** Weeks put together when there is no room for a light each, and where each group starts. */
+function groups(length: number, weeks: number, room: number, least: number) {
+  const from = Math.max(0, length - weeks), group = Math.max(1, Math.ceil((least * (length - from)) / Math.max(1, room))), columns = Math.ceil((length - from) / group);
+  return { from, group, columns, starts: Array.from({ length: columns }, (_, c) => length - (columns - c) * group) };
+}
+const sumOf = (values: number[], from: number, start: number, group: number) => { let n = 0; for (let i = Math.max(from, start); i < start + group; i++) n += values[i] ?? 0; return n; };
+/** Months for up to a year or so, and years for more. */
+function dates(first: string, from: number, length: number, room: number) {
+  return length - from > 60 ? yearTicks(first, from, length, room / 60)
+    : Array.from({ length: length - from }, (_, i) => from + i).filter((i) => i > from && addWeeks(first, i).slice(5, 7) !== addWeeks(first, i - 1).slice(5, 7))
+        .map((i) => ({ at: i, year: monthName(Number(addWeeks(first, i).slice(5, 7)) - 1) })).filter((_, i) => i % (room < 420 ? 2 : 1) === 0);
+}
+
+/** Weeks as columns of lights. The last four complete ones are the bright ones, and those after `complete` are still filling up. */
+export function Columns({ first, values, name, weeks, complete, label, extra, noun = ["caso", "casos"], stale }: {
+  first: string; values: number[]; name: string; weeks: number; complete?: string; label: string; extra?: (index: number) => [string, string][]; /** What is counted. */ noun?: [string, string]; /** The numbers are of the place before, and the new ones are on their way. */ stale?: boolean;
 }) {
   const [box, { width, height, unit }] = useSize<HTMLDivElement>();
   const { show, hide, tip } = useTip(), [over, setOver] = useState<number | null>(null);
-  const all = useMemo(() => (under ? [under, ...series] : series), [under, series]), length = series[0].values.length, from = Math.max(0, length - weeks), open = complete ? weeksBetween(first, complete) : length;
-  const m = { left: 40 * unit, right: 4 * unit, top: 10 * unit, bottom: 21 * unit }, room = width - m.left - m.right;
-  // Weeks too narrow for a dot are put together.
-  const group = Math.max(1, Math.ceil((2.6 * unit * (length - from)) / Math.max(1, room))), columns = Math.ceil((length - from) / group), step = room / columns;
+  const length = values.length, open = complete ? weeksBetween(first, complete) : length, left = whole(34 * unit), right = 4 * unit, room = width - left - right;
   const plot = useMemo(() => {
-    if (room <= 0 || height <= 0) return null;
-    const starts = Array.from({ length: columns }, (_, c) => length - (columns - c) * group), sum = (s: Stack, start: number) => { let n = 0; for (let i = Math.max(from, start); i < start + group; i++) n += s.values[i] ?? 0; return n; };
-    const up = starts.map((i) => series.map((s) => sum(s, i))), down = starts.map((i) => (under ? sum(under, i) : 0)), total = (v: number[]) => v.reduce((x, y) => x + y, 0);
-    const highest = Math.max(...up.map(total), 1), lowest = Math.max(...down, 0), tall = height - m.top - m.bottom - (under ? 10 * unit : 0);
-    const size = fit(highest + lowest, step, tall, 2.6 * unit, 5 * unit), base = height - m.bottom - (under ? (lowest / (highest + lowest)) * tall + 10 * unit : 0);
-    return { ...size, base, highest, lowest, starts, goal: [...up.flat(), ...down], off: under ? "" : unlit(size, highest, starts.map((_, c) => m.left + c * step + size.pitch / 2), base) };
-  }, [series, under, room, height, step, columns, group, from, length, unit, m.top, m.bottom, m.left]);
-  const glide = useGlide(plot && plot.goal), paths = useMemo(() => {
-    if (!plot || !glide) return [];
-    const size = plot, { base, starts } = plot, many = series.length, up = starts.map((_, c) => glide.slice(c * many, (c + 1) * many)), down = glide.slice(starts.length * many), total = (v: number[]) => v.reduce((x, y) => x + y, 0);
-    const paths = new Map<string, Dot[]>();
-    starts.forEach((start, c) => {
-      const left = m.left + c * step + size.pitch / 2, put = (color: string, k: number, way: 1 | -1, part: number) => {
-        const tone = start > open ? "open" : series.length === 1 && start + group - 1 <= open - 4 ? "old" : "new", key = `${color}|${tone}`;
-        if (!paths.has(key)) paths.set(key, []);
-        paths.get(key)!.push({ x: left + (k % size.across) * size.pitch, y: base - way * ((Math.floor(k / size.across) + 0.5) * size.rise + (way < 0 ? 8 * unit : 0)), part });
-      };
-      const cases = Math.min(plot.highest, total(up[c])), limits = up[c].map((_, n) => total(up[c].slice(0, n + 1)));
-      for (let k = 0; k * size.worth < cases; k++) { const middle = Math.min(cases, (k + 0.5) * size.worth), n = Math.max(0, limits.findIndex((l) => l >= middle)); put(series[n].color, k, 1, Math.min(1, cases / size.worth - k)); }
-      for (let k = 0; k * size.worth < down[c]; k++) put(under!.color, k, -1, Math.min(1, down[c] / size.worth - k));
-    });
-    return [...paths].map(([key, dots]) => { const [color, tone] = key.split("|"); return { key, color, tone, parts: shape(dots) }; });
-  }, [plot, glide, series, under, step, group, open, unit, m.left]);
-  const ticks = length - from <= 60
-    ? Array.from({ length: length - from }, (_, i) => from + i).filter((i) => i > from && addWeeks(first, i).slice(5, 7) !== addWeeks(first, i - 1).slice(5, 7))
-        .map((i) => ({ at: i, year: monthName(Number(addWeeks(first, i).slice(5, 7)) - 1) })).filter((_, i) => i % (width < 420 ? 2 : 1) === 0)
-    : yearTicks(first, from, length, width / 60);
-  const caption = plot ? `${group > 1 ? `${group} semanas por coluna, ` : ""}1 ponto = ${count(plot.worth)} ${noun[plot.worth === 1 ? 0 : 1]}` : "", clear = width - m.right - caption.length * 5.9 * unit - 26 * unit;
-  const x = (i: number) => m.left + ((i - (length - columns * group)) / group) * step, high = (n: number) => plot!.base - (n / plot!.worth / plot!.across) * plot!.rise;
+    if (room <= 0 || height <= 40 * unit) return null;
+    const cut = groups(length, weeks, room, 3 * unit), goal = cut.starts.map((s) => sumOf(values, cut.from, s, cut.group)), most = Math.max(...goal, 1), base = whole(height - 20 * unit);
+    const panel = board(most, base, base - 15 * unit, 4 * unit, 15 * unit), step = room / cut.columns;
+    return { ...cut, goal, most, panel, step, ...column(step, panel), xs: goal.map((_, c) => whole(left + c * step)), top: goal.indexOf(most) };
+  }, [values, length, weeks, room, height, unit, left]);
+  const now = useGlide(plot && plot.goal);
+  const layers = useMemo(() => {
+    if (!plot || !now) return [];
+    const tone = (start: number) => (start > open ? "open" : start + plot.group - 1 <= open - 4 ? "old" : "lit");
+    return ["old", "lit", "open"].map((name) => ({ name, bars: now.flatMap((n, c) => (tone(plot.starts[c]) === name ? [{ x: plot.xs[c], from: 0, to: plot.panel.lit(n) }] : [])) }));
+  }, [plot, now, open]);
+  const caption = plot ? `${plot.group > 1 ? `${plot.group} semanas por coluna, ` : ""}${worthOf(plot.panel, noun)}` : "", clear = width - right - caption.length * 5.9 * unit - 26 * unit;
   return (
-    <div ref={box} className={`chart dotted ${stale ? "stale" : ""}`}>
+    <div ref={box} className={`chart ${stale ? "stale" : ""}`}>
       {plot && (
         <svg width={width} height={height} role="img" aria-label={label} onPointerLeave={() => { hide(); setOver(null); }}
           onPointerMove={(e) => {
-            const c = Math.floor((e.nativeEvent.offsetX - m.left) / step);
-            if (c < 0 || c >= columns) { hide(); return setOver(null); }
-            const start = Math.max(from, plot.starts[c]), last = plot.starts[c] + group - 1, of = (s: Stack) => { let n = 0; for (let i = start; i <= last; i++) n += s.values[i]; return n; };
-            const rows: [string, string, string?][] = all.map((s) => [s.name, count(of(s)), s.color]);
-            if (all.length > 1) rows.push(["Total", count(all.reduce((n, s) => n + of(s), 0))]);
+            const c = Math.floor((e.nativeEvent.offsetX - left) / plot.step);
+            if (c < 0 || c >= plot.columns) { hide(); return setOver(null); }
+            const start = Math.max(plot.from, plot.starts[c]), last = plot.starts[c] + plot.group - 1;
             setOver(c);
-            show(e, <><TipRows title={group > 1 ? `${group} semanas, ${longDate(addWeeks(first, start))}` : weekTitle(addWeeks(first, start))} rows={[...rows.reverse(), ...(group === 1 ? (extra?.(start) ?? []) : [])]} />{last > open && <p>Semana ainda incompleta</p>}</>);
+            show(e, <><TipRows title={plot.group > 1 ? `${plot.group} semanas, ${longDate(addWeeks(first, start))}` : weekTitle(addWeeks(first, start))} rows={[[name, count(plot.goal[c])], ...(plot.group === 1 ? (extra?.(start) ?? []) : [])]} />{last > open && <p>Semana ainda incompleta</p>}</>);
           }}>
-          {scaleLinear([0, plot.highest], [0, 1]).ticks(under ? 3 : 4).filter((t) => t > 0 && Number.isInteger(t)).map((t) => <g key={t} className="grid"><line x1={m.left} x2={width - m.right} y1={high(t)} y2={high(t)} /><text x={m.left - 8 * unit} y={high(t)} dy="0.32em" textAnchor="end">{count(t)}</text></g>)}
-          {under && scaleLinear([0, plot.lowest], [0, 1]).ticks(2).filter((t) => t > 0 && Number.isInteger(t)).map((t) => { const y = plot.base + 8 * unit + (t / plot.worth / plot.across) * plot.rise; return <g key={-t} className="grid"><line x1={m.left} x2={width - m.right} y1={y} y2={y} /><text x={m.left - 8 * unit} y={y} dy="0.32em" textAnchor="end">{count(t)}</text></g>; })}
-          <line className="ground" x1={m.left} x2={width - m.right} y1={plot.base + (under ? 4 * unit : 1)} y2={plot.base + (under ? 4 * unit : 1)} />
-          {over !== null && <rect className="column" x={m.left + over * step - 1} width={Math.max(3, step)} y={m.top - 6} height={height - m.top - m.bottom + 6} />}
-          {plot.off && <path className="unlit" d={plot.off} strokeWidth={plot.pitch * 0.8} />}
-          <g className="columns">{paths.map((p) => <g key={p.key} className={p.tone} stroke={p.color}>{p.parts.map((q) => <path key={q.width} d={q.d} strokeWidth={q.width * plot.pitch * 0.8} />)}</g>)}</g>
-          {ticks.filter((t) => x(t.at) < clear).map((t) => <text key={t.at} className="tick" x={x(t.at)} y={height - 5}>{t.year}</text>)}
-          <text className="worth" x={width - m.right} y={height - 5} textAnchor="end">{caption}</text>
-          <rect className="hit" x={m.left} y={0} width={room} height={height} />
+          <Lights {...plot} layers={layers} over={over} />
+          {scaleLinear([0, plot.most], [0, 1]).ticks(3).filter((t) => t > 0 && Number.isInteger(t) && t < plot.most * 1.02).map((t) => <text key={t} x={left - 7 * unit} y={plot.panel.y(t)} dy="0.6em" textAnchor="end">{brief(t)}</text>)}
+          {plot.goal[plot.top] > 0 && <text className="peak" x={Math.max(left + 12 * unit, Math.min(width - 14 * unit, plot.xs[plot.top] + plot.wide / 2))} y={plot.panel.base - plot.panel.lit(plot.most) * plot.panel.pitch - 4 * unit} textAnchor="middle">{count(plot.most)}</text>}
+          {dates(first, plot.from, length, width).map((t) => ({ ...t, x: left + ((t.at - plot.starts[0]) / plot.group) * plot.step })).filter((t) => t.x < clear).map((t) => <text key={t.at} className="tick" x={t.x} y={height - 5}>{t.year}</text>)}
+          <text className="worth" x={width - right} y={height - 5} textAnchor="end">{caption}</text>
+          <rect className="hit" x={left} y={0} width={room} height={height} />
+        </svg>
+      )}
+      {tip}
+    </div>
+  );
+}
+
+type Lane = { name: string; values: number[]; /** Nobody could tell what these were. */ unknown?: boolean };
+/** Several counts over the same weeks, each on its own floor. A row of lights is worth the same in all of them, so a taller lane is a larger count. */
+export function Lanes({ first, lanes, weeks, complete, label, extra }: { first: string; lanes: Lane[]; weeks: number; complete: string; label: string; extra?: (index: number) => [string, string][] }) {
+  const [box, { width, height, unit }] = useSize<HTMLDivElement>();
+  const { show, hide, tip } = useTip(), [over, setOver] = useState<number | null>(null);
+  const length = lanes[0].values.length, open = weeksBetween(first, complete), beside = width > 620 * unit, left = whole((beside ? 128 : 4) * unit), room = width - left - 4 * unit;
+  const plot = useMemo(() => {
+    if (room <= 0 || height <= 100 * unit) return null;
+    const cut = groups(length, weeks, room, 3.4 * unit), sums = lanes.map((l) => cut.starts.map((s) => sumOf(l.values, cut.from, s, cut.group))), tops = sums.map((s) => Math.max(...s, 1)), head = (beside ? 17 : 28) * unit, foot = 20 * unit;
+    const tall = height - foot - head * lanes.length, light = 4.4 * unit, least = 4, all = tops.reduce((a, b) => a + b, 0);
+    // With no room for the least of each lane, no worth would ever fit.
+    if (tall < least * lanes.length * whole(light)) return null;
+    // The least a row can be worth with every lane still fitting, and then the lights as large as they go.
+    const size = board(all, 0, tall, light), rowsAt = (worth: number) => tops.map((n) => Math.max(least, Math.ceil(n / worth)));
+    let worth = size.worth;
+    while (rowsAt(worth).reduce((a, b) => a + b, 0) * whole(light) > tall) worth = next(worth);
+    const rows = rowsAt(worth), pitch = whole(Math.min(light * 1.5, tall / rows.reduce((a, b) => a + b, 0))), step = room / cut.columns;
+    let floor = 0;
+    const panels = rows.map((n): Board => { floor += head + n * pitch; const base = whole(floor); return { ...size, worth, pitch, rows: n, base, y: (v) => base - (v / worth) * pitch, lit: (v) => (v > 0 ? Math.min(n, Math.max(1, Math.round(v / worth))) : 0) }; });
+    return { ...cut, sums, goal: sums.flat(), tops, panels, step, ...column(step, panels[0]), xs: cut.starts.map((_, c) => whole(left + c * step)) };
+  }, [lanes, length, weeks, room, height, unit, left, beside]);
+  const now = useGlide(plot && plot.goal);
+  const caption = plot ? `${plot.group > 1 ? `${plot.group} semanas por coluna, ` : ""}${worthOf(plot.panels[0], ["caso", "casos"])}` : "", clear = width - caption.length * 5.9 * unit - 30 * unit;
+  return (
+    <div ref={box} className="chart lanes">
+      {plot && (
+        <svg width={width} height={height} role="img" aria-label={label} onPointerLeave={() => { hide(); setOver(null); }}
+          onPointerMove={(e) => {
+            const c = Math.floor((e.nativeEvent.offsetX - left) / plot.step);
+            if (c < 0 || c >= plot.columns) { hide(); return setOver(null); }
+            const start = Math.max(plot.from, plot.starts[c]), rows = lanes.map((l, n): [string, string] => [l.name, count(plot.sums[n][c])]);
+            setOver(c);
+            show(e, <><TipRows title={plot.group > 1 ? `${plot.group} semanas, ${longDate(addWeeks(first, start))}` : weekTitle(addWeeks(first, start))} rows={[...rows, ["Total", count(plot.sums.reduce((n, s) => n + s[c], 0))], ...(plot.group === 1 ? (extra?.(start) ?? []) : [])]} />{plot.starts[c] + plot.group - 1 > open && <p>Semana ainda incompleta</p>}</>);
+          }}>
+          {lanes.map((lane, n) => {
+            const panel = plot.panels[n], mine = now?.slice(n * plot.columns, (n + 1) * plot.columns) ?? [], bar = (keep: (start: number) => boolean) => mine.flatMap((v, c) => (keep(plot.starts[c]) ? [{ x: plot.xs[c], from: 0, to: panel.lit(v) }] : []));
+            const top = plot.sums[n].indexOf(plot.tops[n]), peak = plot.xs[Math.max(0, top)] + plot.wide / 2, last = lane.values.slice(open - 3, open + 1).reduce((a, b) => a + b, 0), above = panel.base - panel.rows * panel.pitch;
+            return (
+              <g key={lane.name}>
+                <Lights panel={panel} xs={plot.xs} wide={plot.wide} across={plot.across} over={over} layers={[{ name: lane.unknown ? "old" : "lit", bars: bar((s) => s <= open) }, { name: "open", bars: bar((s) => s > open) }]} />
+                <text className="lane" x={beside ? 10 * unit : left} y={beside ? panel.base - 14 * unit : above - 15 * unit}>{lane.name}</text>
+                <text x={beside ? 10 * unit : left + lane.name.length * 8 * unit + 10 * unit} y={beside ? panel.base - 1 * unit : above - 15 * unit}>{count(last)} em 4 sem.</text>
+                {top >= 0 && <text className="peak" x={Math.max(left + 12 * unit, Math.min(width - 14 * unit, peak))} y={panel.base - panel.lit(plot.tops[n]) * panel.pitch - 4 * unit} textAnchor="middle">{count(plot.tops[n])}</text>}
+              </g>
+            );
+          })}
+          {dates(first, plot.from, length, width).map((t) => ({ ...t, x: left + ((t.at - plot.starts[0]) / plot.group) * plot.step })).filter((t) => t.x < clear).map((t) => <text key={t.at} className="tick" x={t.x} y={height - 5}>{t.year}</text>)}
+          <text className="worth" x={width - 4 * unit} y={height - 5} textAnchor="end">{caption}</text>
+          <rect className="hit" x={left} y={0} width={room} height={height} />
         </svg>
       )}
       {tip}
@@ -166,8 +227,8 @@ function seasonsOf(outlook: Outlook, start: 1 | 10) {
   return { shown, now, largest, color, name };
 }
 
-const RAYS = 22;
-/** The year as a clock, with January on top. Each week is a ray of lights: white for this season, over the grey of the largest one, and a notch where the last one was. */
+const RAYS = 15;
+/** The year as a clock, with January on top. Each week is a ray of lights: white for this season, and grey for what the one before had beyond it. */
 export const YearClock = memo(function YearClock({ outlook, start, log, name: disease }: { outlook: Outlook; start: 1 | 10; log: boolean; name: string }) {
   const [box, { width, height, unit }] = useSize<HTMLDivElement>();
   const { show, hide, tip } = useTip(), [week, setWeek] = useState<number | null>(null);
@@ -177,7 +238,7 @@ export const YearClock = memo(function YearClock({ outlook, start, log, name: di
   const scale = log ? scaleLog([floor, peak], [1, RAYS]).clamp(true) : scaleSqrt([0, peak], [0, RAYS]);
   /** How many lights a count is worth. A single case still has one. */
   const lights = (v: number) => (v ? Math.max(1, Math.round(scale(Math.max(v, log ? floor : 0)))) : 0);
-  const current = shown.find(([s]) => s === now)![1], top = shown.find(([s]) => s === largest)?.[1] ?? [], before = shown.find(([s]) => s === now - 1)?.[1] ?? [], last = Math.min(51, current.length - 1);
+  const current = shown.find(([s]) => s === now)![1], before = shown.find(([s]) => s === now - 1)?.[1] ?? [], last = Math.min(51, current.length - 1);
   const sum = (v: number[], to = v.length) => v.slice(0, to).reduce((a, b) => a + b, 0), keys = [now, now - 1, largest].filter((s, i, list) => list.indexOf(s) === i && shown.some(([q]) => q === s)), most = Math.max(...keys.map((s) => sum(shown.find(([q]) => q === s)![1], last + 1)), 1);
   const ray = (from: number, to: number) => `M0 ${-(inner + from * step + step * 0.2)}V${-(inner + to * step)}`, dash = `${step * 0.7} ${step * 0.3}`;
   return (
@@ -194,10 +255,10 @@ export const YearClock = memo(function YearClock({ outlook, start, log, name: di
             {[0, 3, 6, 9].map((n) => { const a = (n / 12) * 2 * Math.PI - Math.PI / 2, r = outer + 10 * unit; return <text key={n} x={middle + r * Math.cos(a)} y={middle + r * Math.sin(a)} dy="0.34em" textAnchor="middle">{monthName(n)}</text>; })}
             <g transform={`translate(${middle} ${middle})`} strokeDasharray={dash}>
               {Array.from({ length: 52 }, (_, i) => {
-                const mine = i <= last ? lights(current[i]) : 0, most = lights(top[i] ?? 0), past = lights(before[i] ?? 0);
+                const mine = i <= last ? lights(current[i]) : 0, past = lights(before[i] ?? 0);
                 return (
                   <g key={i} transform={`rotate(${(((i + shift) % 52) / 52) * 360})`} strokeWidth={2.1 * unit} className={week === i ? "ray over" : "ray"}>
-                    <path d={ray(0, RAYS)} className="off" />{largest !== now && most > mine && <path d={ray(mine, most)} className="top" />}{mine > 0 && <path d={ray(0, mine)} className={i === last ? "now last" : "now"} />}{past > mine && <path d={ray(past - 1, past)} className="past" />}
+                    <path d={ray(0, RAYS)} className="off" />{past > mine && <path d={ray(mine, past)} className="past" />}{mine > 0 && <path d={ray(0, mine)} className={i === last ? "now last" : "now"} />}
                   </g>
                 );
               })}
@@ -215,9 +276,8 @@ export const YearClock = memo(function YearClock({ outlook, start, log, name: di
   );
 });
 
-const stackOf = (virus: Virus, byVirus: Record<Virus, number[]>): Stack => ({ ...VIRUS[virus], values: byVirus[virus] });
-/** The viruses that were identified, and apart from them the cases that nobody could name. */
-export const virusStacks = (byVirus: Record<Virus, number[]>) => ({ series: (["covid", "influenza", "rsv", "other virus"] as Virus[]).map((v) => stackOf(v, byVirus)), under: stackOf("unspecified", byVirus) });
+/** The viruses that were identified, and last the cases that nobody could name. */
+export const virusLanes = (byVirus: Record<Virus, number[]>): Lane[] => (["influenza", "rsv", "covid", "other virus", "unspecified"] as Virus[]).map((v) => ({ name: VIRUS[v].name, values: byVirus[v], unknown: v === "unspecified" }));
 
 /** What the forecast said, as a frame, and what happened, as a pixel. Inside the frame, the chance was right. */
 export function Honesty({ bands }: { bands: { said: number; happened: number; examples: number }[] }) {

@@ -107,7 +107,7 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
       {rare ? <Panel title="Macrorregiões" className="ranking" note="Casos confirmados por ano"><Macros places={places} grades={grades} year={year} selected={picked?.id} onSelect={onChoose} /></Panel>
         : <Ranking key={`${disease}${level}`} title={level === "region" ? "Regiões de saúde" : "Municípios"} note={`Casos de ${four.replace(" – ", " a ")}`} places={places} grades={grades} lent={!own} selected={picked?.id ?? null} onSelect={onChoose} />}
       <Detail key={rare ? "state" : "place"} lead={picked ? undefined : alerts.some((a) => a.place?.id === chosen.id && a.level === level) ? "Alerta mais grave" : "Maior chance"} onClear={() => onChoose(null)} disease={disease} level={level} place={chosen} outlook={outlook} alert={alerts.find((a) => a.place && a.level === level && a.place.id === chosen.id)} onMonths={() => onFocus({ view: "historico", place: chosen.id })} />
-      <Panel title={about.season === 10 ? "Temporada contra temporada" : "Ano contra ano"} className="seasons" note="Uma volta por ano. Cada raio é uma semana">
+      <Panel title={about.season === 10 ? "Temporada contra temporada" : "Ano contra ano"} className="seasons" note={about.season === 10 ? "Branco é esta, cinza é a passada" : "Branco é este ano, cinza é o passado"}>
         <YearClock outlook={outlook} start={about.season} log={about.log} name={about.name} />
       </Panel>
       <Panel title="Quanto a previsão acerta" className="trust" note="Precisão no teste, de 0 a 1">

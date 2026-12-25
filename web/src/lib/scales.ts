@@ -91,11 +91,11 @@ export function heatBands(values: number[]): { from: number; color: string; text
 export const MOVE = { fall: "#6b6b6b", ease: "#3a3a3a", flat: "#171717", grow: "#5e1216", rise: C.red };
 
 export const VIRUS = {
-  covid: { name: "Covid", color: C.white },
-  influenza: { name: "Influenza", color: C.yellow },
-  rsv: { name: "VSR", color: C.muted },
-  "other virus": { name: "Outros vírus", color: "#585858" },
-  unspecified: { name: "Não identificado", color: "#383838" },
+  covid: { name: "Covid" },
+  influenza: { name: "Influenza" },
+  rsv: { name: "VSR" },
+  "other virus": { name: "Outros vírus" },
+  unspecified: { name: "Não identificado" },
 } as const;
 
 export const REASONS = {

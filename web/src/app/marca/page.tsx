@@ -100,7 +100,7 @@ export default function Brand() {
       </section>
 
       <section className="kit-pair kit-rules">
-        <div><h2>Sempre</h2><ul><li>Dizer quanto vale um ponto em cada gráfico.</li><li>Escrever o grau do alerta por extenso ao lado da marca.</li><li>Mostrar a confiança junto da previsão.</li><li>Deixar claro que não é um alerta oficial de saúde.</li></ul></div>
+        <div><h2>Sempre</h2><ul><li>Dizer quanto vale uma linha de luzes em cada gráfico.</li><li>Escrever o grau do alerta por extenso ao lado da marca.</li><li>Mostrar a confiança junto da previsão.</li><li>Deixar claro que não é um alerta oficial de saúde.</li></ul></div>
         <div><h2>Nunca</h2><ul><li>Usar vermelho em botão, link ou enfeite.</li><li>Girar o logotipo ou acender outro pixel.</li><li>Pôr sombra, degradê ou contorno.</li><li>Criar uma cor nova para cada doença.</li></ul></div>
       </section>
       <p className="kit-note">Visual inspirado nos produtos da Nothing. É um projeto independente, sem ligação com a empresa, e não usa o logotipo nem as fontes dela.</p>

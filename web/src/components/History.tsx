@@ -2,13 +2,15 @@
 
 import { useMemo, useState } from "react";
 import { scaleLinear } from "d3-scale";
-import { fit, shape, type Dot, unlit } from "@/lib/dots";
 import { addDays, change, count, monthName, shortDate } from "@/lib/format";
+import { board, brief, column, whole, type Bar } from "@/lib/led";
 import { LEAST, monthsOf, turnsOf, usualFor, type Month } from "@/lib/months";
+import { C } from "@/lib/palette";
 import { band, DISEASE, heatBands, MOVE } from "@/lib/scales";
 import { placesOf, type AllScores, type Place } from "@/lib/situation";
 import type { Level, Snapshot } from "@/lib/types";
 import { useWeekly } from "@/lib/useWeekly";
+import { Lights, useGlide, worthOf } from "./charts";
 import { Arrow, Fact, Move, Ruler } from "./brand";
 import type { Focus } from "./Dashboard";
 import { Icon } from "./Icon";
@@ -17,7 +19,7 @@ import { Macros } from "./Macros";
 import { growth } from "./Ranking";
 import { Scroll } from "./Scroll";
 import { Table, type Column } from "./Table";
-import { Panel, Segmented, TipRows, usePopover, useSize, useTip } from "./ui";
+import { Legend, Panel, Segmented, TipRows, usePopover, useSize, useTip } from "./ui";
 
 const LONG = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const yearOf = (key: string) => Number(key.slice(0, 4)), monthOf = (key: string) => Number(key.slice(5)) - 1;
@@ -42,7 +44,7 @@ export function History({ data, scores, focus, onFocus }: { data: Snapshot; scor
   const firstYear = useMemo(() => yearOf(addDays(outlook.state.first, 7 * Math.max(0, outlook.state.cases.findIndex((n) => n > 0)) + 6)), [outlook]);
   const usual = useMemo<Usual>(() => new Map(months.map((m) => [m.key, usualFor(months, m.key, about.usual)])), [months, about]);
   const name = place ? titleOf(place, disease, level) : "Rio Grande do Sul";
-  const [mode, setMode] = useState<"cases" | "moved">("cases"), [range, setRange] = useState<"36" | "9999">("36");
+  const [mode, setMode] = useState<"cases" | "moved">("cases"), [range, setRange] = useState<"3" | "99">("3");
   const { open, setOpen, box } = usePopover<HTMLDivElement>();
   return (
     <div className="history">
@@ -62,8 +64,8 @@ export function History({ data, scores, focus, onFocus }: { data: Snapshot; scor
         {months.length > 0 && <Now months={months} usual={usual} since={about.usual} until={shortDate(addDays(outlook.lastComplete, 6))} />}
       </div>
       {months.length ? <>
-        <Panel title={`${about.name} mês a mês`} className="bars" note={"Em vermelho, o que passou do comum para o mês. Embaixo, cada subida e cada descida"} tools={<Segmented label="Período" value={range} options={[["36", "3 anos"], ["9999", "Tudo"]]} onChange={setRange} />}>
-          <MonthBars months={months} usual={usual} last={Number(range)} label={`${about.name} por mês, ${name}`} />
+        <Panel title={`${about.name} mês a mês`} className="bars" note="Cada coluna é um mês" tools={<><Legend items={[{ color: C.white, text: "Casos" }, { color: C.red, text: "Acima do comum" }, { color: "#3d3d3d", text: "O comum, que não veio" }]} /><Segmented label="Período" value={range} options={[["3", "3 anos"], ["99", "Tudo"]]} onChange={setRange} /></>}>
+          <MonthBars months={months} usual={usual} since={Math.max(firstYear, yearOf(outlook.lastComplete) - Number(range) + 1)} label={`${about.name} por mês, ${name}`} />
         </Panel>
         <Panel title="Todos os anos" className="grid-panel" note={mode === "cases" ? about.counts : "Contra o mês anterior"}
           tools={<Segmented label="Medida" value={mode} options={[["cases", "Casos"], ["moved", "Subidas e descidas"]]} onChange={setMode} />}>
@@ -76,6 +78,9 @@ export function History({ data, scores, focus, onFocus }: { data: Snapshot; scor
   );
 }
 
+/** Clearly more than usual, and not only a little. The last light of such a month is always red, even when it is the only one. */
+const isAbove = (cases: number, usual: number) => cases > usual * 1.25;
+
 /** What is common for each month, by its key. */
 type Usual = Map<string, number | null>;
 
@@ -87,60 +92,65 @@ function Now({ months, usual: all, since = 0, until }: { months: Month[]; usual:
       <Fact label="Último mês completo" value={count(last.cases)}>{capital(LONG[monthOf(last.key)])}{!open.whole && `, e mais ${count(open.cases)} até ${until}`}</Fact>
       {before && <Fact label="Contra o mês anterior" value={<Move now={last.cases} before={before.cases} />}>Eram {count(before.cases)} em {short(before.key)}</Fact>}
       {same && <Fact label="Contra um ano antes" value={<Move now={last.cases} before={same.cases} />}>Eram {count(same.cases)} em {short(same.key)}</Fact>}
-      <Fact label={`Comum para ${LONG[monthOf(last.key)]}`} value={usual === null ? "–" : count(usual)}>{usual === null ? "Faltam anos para comparar" : `${from} a ${year - 1}. Agora, ${last.cases > usual * 1.25 ? "acima" : last.cases < usual * 0.8 ? "abaixo" : "perto"}`}</Fact>
+      <Fact label={`Comum para ${LONG[monthOf(last.key)]}`} value={usual === null ? "–" : count(usual)}>{usual === null ? "Faltam anos para comparar" : `${from} a ${year - 1}. Agora, ${isAbove(last.cases, usual) ? "acima" : last.cases < usual * 0.8 ? "abaixo" : "perto"}`}</Fact>
       <Fact label="Movimento" value={<span className="word">{turn?.open && <Arrow up={turn.up} size="0.6em" />}{!turn?.open ? "Estável" : turn.early ? (turn.up ? "Voltando a subir" : "Começando a cair") : turn.up ? "Subindo" : "Descendo"}</span>}>{turn ? turn.open ? `Desde ${short(turn.from.key)}: ${count(turn.from.cases)} → ${count(turn.to.cases)}` : `Desde ${long(turn.to.key)}` : "Nenhuma mudança clara"}</Fact>
     </dl>
   );
 }
 
-function MonthBars({ months, usual, last, label }: { months: Month[]; usual: Usual; last: number; label: string }) {
+/** The months in blocks of a year. White is what was counted, red is what went past the usual for the month, and grey is what usually comes and did not. */
+function MonthBars({ months, usual, since, label }: { months: Month[]; usual: Usual; /** The first year to show. */ since: number; label: string }) {
   const [box, { width, height, unit }] = useSize<HTMLDivElement>();
   const { show, hide, tip } = useTip(), [over, setOver] = useState<number | null>(null);
-  const shown = useMemo(() => months.slice(-last), [months, last]);
-  const ribbon = 24 * unit, m = { left: 52 * unit, right: 4 * unit, top: 20 * unit, bottom: 24 * unit + ribbon }, room = width - m.left - m.right, step = room / shown.length, ground = height - m.bottom;
-  const most = Math.max(...shown.map((s) => Math.max(s.cases, usual.get(s.key) ?? 0)), 4);
-  // Each dot is worth the same number of cases. The ones past what is usual for the month are lit.
+  const shown = useMemo(() => months.filter((m) => yearOf(m.key) >= since), [months, since]);
   const plot = useMemo(() => {
-    if (room <= 0 || ground <= m.top) return null;
-    const size = fit(most, step, ground - m.top, 2.9 * unit, (most <= 24 ? 14 : 6) * unit), groups: Record<string, Dot[]> = { common: [], over: [], "common open": [], "over open": [] };
-    shown.forEach((s, c) => {
-      const normal = usual.get(s.key), wide = size.across * size.pitch, left = m.left + c * step + (step - wide) / 2 + size.pitch / 2;
-      for (let k = 0; k * size.worth < s.cases; k++) {
-        const over = normal !== null && normal !== undefined && s.cases >= 5 && (k + 0.5) * size.worth > normal && s.cases > normal;
-        groups[`${over ? "over" : "common"}${s.whole ? "" : " open"}`].push({ x: left + (k % size.across) * size.pitch, y: ground - (Math.floor(k / size.across) + 0.5) * size.rise, part: Math.min(1, s.cases / size.worth - k) });
-      }
+    const blocks = [...Map.groupBy(shown.map((s, i) => ({ s, i })), ({ s }) => yearOf(s.key))].map(([year, list]) => ({ year, from: list[0].i, to: list[list.length - 1].i }));
+    const left = whole(54 * unit), right = 6 * unit, free = width - left - right, apart = Math.min(26 * unit, (free / shown.length) * 0.55), step = (free - apart * (blocks.length - 1)) / shown.length;
+    if (free <= 0 || height < 90 * unit) return null;
+    const letters = step > 12 * unit, base = whole(height - (letters ? 45 : 27) * unit), most = Math.max(...shown.map((s) => Math.max(s.cases, usual.get(s.key) ?? 0)), 4);
+    const panel = board(most, base, base - 32 * unit, 7 * unit, 34 * unit), first = yearOf(shown[0].key), at = (i: number) => left + i * step + (yearOf(shown[i].key) - first) * apart, size = column(step, panel);
+    return { blocks, left, right, step, letters, most, panel, ...size, xs: shown.map((_, i) => whole(at(i) + (step - size.wide) / 2)), goal: shown.map((s) => s.cases) };
+  }, [shown, usual, width, height, unit]);
+  const now = useGlide(plot && plot.goal);
+  const layers = useMemo(() => {
+    if (!plot || !now) return [];
+    const all: Record<string, Bar[]> = { ghost: [], lit: [], open: [], over: [] };
+    shown.forEach((s, i) => {
+      const x = plot.xs[i], normal = usual.get(s.key) ?? null, top = plot.panel.lit(now[i]), common = normal === null || s.cases < 5 || s.cases <= normal ? top : Math.min(isAbove(s.cases, normal) ? top - 1 : top, plot.panel.lit(normal));
+      all[s.whole ? "lit" : "open"].push({ x, from: 0, to: common });
+      all.over.push({ x, from: Math.max(0, common), to: top });
+      if (normal !== null) all.ghost.push({ x, from: top, to: plot.panel.lit(normal) });
     });
-    return { ...size, off: unlit(size, most, shown.map((_, c) => m.left + (c + 0.5) * step), ground), groups: Object.entries(groups).map(([name, dots]) => ({ name, parts: shape(dots) })) };
-  }, [shown, usual, most, step, room, ground, unit, m.left, m.top]);
-  const y = (n: number) => ground - (n / plot!.worth / plot!.across) * plot!.rise;
-  const turns = useMemo(() => turnsOf(months), [months]), place = new Map(shown.map((s, i) => [s.key, i])), centre = (key: string) => m.left + (place.get(key)! + 0.5) * step;
-  // The end of every rise gets its number, when there is room for it.
-  const tops = turns.filter((t) => t.up && place.has(t.to.key)).map((t) => t.to).sort((a, b) => b.cases - a.cases).filter((t, i, all) => all.slice(0, i).every((other) => Math.abs(centre(other.key) - centre(t.key)) > 64 * unit)), low = height - 25 * unit, high = low - ribbon + 9 * unit;
-  // What is usual, as one line of steps through the months that have it.
-  const steps = plot ? shown.map((s, i) => { const n = usual.get(s.key), x = m.left + i * step; return n === null || n === undefined ? "" : `${i && usual.get(shown[i - 1].key) !== null && usual.get(shown[i - 1].key) !== undefined ? "L" : "M"}${x.toFixed(1)} ${y(n).toFixed(1)}h${step.toFixed(1)}`; }).join("") : "";
+    return Object.entries(all).map(([name, bars]) => ({ name, bars }));
+  }, [plot, now, shown, usual]);
+  const totals = useMemo(() => { const sums = new Map<number, number>(); for (const m of months) sums.set(yearOf(m.key), (sums.get(yearOf(m.key)) ?? 0) + m.cases); return sums; }, [months]);
+  const centre = (i: number) => plot!.xs[i] + plot!.wide / 2;
+  // The worst month of each year gets its number, when there is room for it.
+  const peaks = plot ? plot.blocks.map((y) => { let top = y.from; for (let i = y.from; i <= y.to; i++) if (shown[i].cases > shown[top].cases) top = i; return top; }).filter((i) => shown[i].cases > 0).sort((a, b) => shown[b].cases - shown[a].cases).filter((i, n, all) => all.slice(0, n).every((other) => Math.abs(centre(other) - centre(i)) > 58 * unit)) : [];
   return (
-    <div ref={box} className="chart dotted">
+    <div ref={box} className="chart months">
       {plot && (
         <svg width={width} height={height} role="img" aria-label={label} onPointerLeave={() => { hide(); setOver(null); }}
           onPointerMove={(e) => {
-            const i = Math.floor((e.nativeEvent.offsetX - m.left) / step), s = shown[i];
-            if (!s) { hide(); return setOver(null); }
-            setOver(i); show(e, <MonthTip month={s} months={months} usual={usual} />);
+            const x = e.nativeEvent.offsetX, i = plot.xs.findIndex((left) => Math.abs(x - left - plot.wide / 2) <= plot.step / 2 + 1);
+            if (i < 0) { hide(); return setOver(null); }
+            setOver(i); show(e, <MonthTip month={shown[i]} months={months} usual={usual} />);
           }}>
-          {scaleLinear([0, most], [0, 1]).ticks(3).filter((t) => t > 0 && Number.isInteger(t)).map((t) => <g key={t} className="grid"><line x1={m.left} x2={width - m.right} y1={y(t)} y2={y(t)} /><text x={m.left - 8 * unit} y={y(t)} dy="0.32em" textAnchor="end">{count(t)}</text></g>)}
-          <line className="ground" x1={m.left} x2={width - m.right} y1={ground + 1} y2={ground + 1} />
-          {over !== null && over < shown.length && <rect className="column" x={m.left + over * step} width={step} y={m.top - 10 * unit} height={height - m.top - 10 * unit} rx={3} />}
-          {plot.off && <path className="unlit" d={plot.off} strokeWidth={plot.pitch * 0.82} />}
-          <g className="reveal" key={`${label}${last}`}>{plot.groups.map((g) => <g key={g.name} className={g.name}>{g.parts.map((p) => <path key={p.width} d={p.d} strokeWidth={p.width * plot.pitch * 0.82} />)}</g>)}</g>
-          <path className="usual" d={steps} />
-          {tops.map((t) => <text key={t.key} className="peak" x={Math.max(m.left + 14 * unit, Math.min(width - 24 * unit, centre(t.key)))} y={y(t.cases) - 7 * unit} textAnchor="middle">{count(t.cases)}</text>)}
-          {turns.filter((t) => place.has(t.to.key) && t.to.key !== shown[0].key).map((t) => {
-            const from = place.has(t.from.key) ? centre(t.from.key) : m.left, to = centre(t.to.key), a = t.up ? low : high, b = t.up ? high : low;
-            return <path key={t.from.key} className={`turn ${t.up ? "up" : "down"}`} d={`M${from} ${a}L${to} ${b}`} strokeDasharray={t.early ? "2 4" : undefined} />;
+          {plot.blocks.map((y) => {
+            const x = plot.xs[y.from], wide = plot.xs[y.to] + plot.wide - x, total = `${count(totals.get(y.year)!)} ${totals.get(y.year) === 1 ? "caso" : "casos"}`;
+            return (
+              <g key={y.year}>
+                <Lights panel={plot.panel} xs={plot.xs.slice(y.from, y.to + 1)} wide={plot.wide} across={plot.across} over={over === null ? null : over - y.from} layers={layers.map((l) => ({ name: l.name, bars: l.bars.filter((b) => b.x >= x && b.x <= x + wide) }))} />
+                {wide > 26 * unit && <text className="year" x={x} y={height - 7 * unit}>{y.year}</text>}
+                {wide > (total.length * 6.1 + 44) * unit && <text x={x + wide} y={height - 7 * unit} textAnchor="end">{total}</text>}
+              </g>
+            );
           })}
-          {shown.map((s, i) => s.key.endsWith("-01") && m.left + i * step < width - 150 * unit && <text key={s.key} className="tick" x={m.left + i * step} y={height - 5}>{yearOf(s.key)}</text>)}
-          <text className="worth" x={width - m.right} y={height - 5} textAnchor="end">1 ponto = {plot.worth === 1 ? "1 caso" : `${count(plot.worth)} casos`}</text>
-          <rect className="hit" x={m.left} y={0} width={Math.max(0, room)} height={height} />
+          {plot.letters && shown.map((s, i) => <text key={s.key} className={over === i ? "letter over" : "letter"} x={centre(i)} y={plot.panel.base + 14 * unit} textAnchor="middle">{plot.step > 26 * unit ? monthName(monthOf(s.key)) : monthName(monthOf(s.key))[0]}</text>)}
+          {scaleLinear([0, plot.most], [0, 1]).ticks(4).filter((t) => t > 0 && Number.isInteger(t)).map((t) => <text key={t} x={plot.left - 6 * unit} y={plot.panel.y(t)} dy="0.6em" textAnchor="end">{brief(t)}</text>)}
+          {peaks.map((i) => <text key={shown[i].key} className="peak" x={Math.max(plot.left + 14 * unit, Math.min(width - 22 * unit, centre(i)))} y={plot.panel.base - plot.panel.lit(shown[i].cases) * plot.panel.pitch - 5 * unit} textAnchor="middle">{count(shown[i].cases)}</text>)}
+          <text className="worth" x={width - plot.right} y={10 * unit} textAnchor="end">{worthOf(plot.panel, ["caso", "casos"])}</text>
+          <rect className="hit" x={plot.left} y={0} width={Math.max(0, width - plot.left)} height={height} />
         </svg>
       )}
       {tip}

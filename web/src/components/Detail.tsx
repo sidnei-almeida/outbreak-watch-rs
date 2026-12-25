@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { addWeeks, count, decimal, per100k, span } from "@/lib/format";
-import { C } from "@/lib/palette";
 import { band, DISEASE, RISK } from "@/lib/scales";
 import type { Alert, Place } from "@/lib/situation";
 import type { Disease, Level, Outlook } from "@/lib/types";
@@ -51,7 +50,7 @@ export function Detail({ disease, level, place, outlook, alert, lead, onClear, o
       <div className="row"><h3>{rare ? "Casos por semana no estado inteiro" : "Casos por semana"}</h3><Segmented label="Período" value={range} options={[["104", "2 anos"], ["9999", disease === "dengue" ? "Desde 2015" : "Desde 2019"]]} onChange={setRange} /></div>
       {course && !weekly.failed ? (
         <Columns stale={!rare && !weekly.course}
-          first={course.first} weeks={Number(range)} complete={lastComplete} label={`${name} por semana, ${place.name}`} series={[{ name: "Casos", color: C.white, values: course.cases }]}
+          first={course.first} weeks={Number(range)} complete={lastComplete} label={`${name} por semana, ${place.name}`} name="Casos" values={course.cases}
           extra={(i) => [...(course.probable ? [["Prováveis", count(course.probable[i])] as [string, string]] : []), ["Mortes", count(course.deaths[i])]]}
         />
       ) : <div className="chart waiting">{weekly.failed ? "Não consegui carregar o histórico. Escolha o local de novo." : "Carregando histórico"}</div>}
