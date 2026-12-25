@@ -48,7 +48,6 @@ export function Respiratory({ data }: { data: Snapshot }) {
         </table>
         <h3 className="sub">Mortes por semana</h3>
         <Columns first={r.first} weeks={Number(weeks)} complete={r.lastComplete} series={[{ name: "Mortes", color: "#8a96a0", values: r.deaths }]} label="Mortes por semana" />
-        <p className="aside">Ainda sem previsão: aqui o painel mostra só o que foi registrado.</p>
       </Panel>
     </div>
   );

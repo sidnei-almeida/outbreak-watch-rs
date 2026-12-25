@@ -4,8 +4,9 @@ import { scaleLinear, scaleLog } from "d3-scale";
 import { line } from "d3-shape";
 import { addWeeks, count, epiWeek, longDate, monthName, seasonOf, weeksBetween } from "@/lib/format";
 import { REASONS, VIRUS } from "@/lib/scales";
-import type { Reasons, Snapshot, Virus } from "@/lib/types";
+import type { Outlook, Reasons, Virus } from "@/lib/types";
 import { TipRows, useSize, useTip } from "./ui";
+import { useMemo } from "react";
 
 const weekTitle = (sunday: string) => `Semana ${epiWeek(sunday).week}, ${longDate(sunday)}`;
 
@@ -102,43 +103,73 @@ export function Columns({ first, series, weeks, complete, label, extra }: {
   );
 }
 
-/** This season against the ones before, all starting in October. The scale is logarithmic because 2024 would flatten all the others. */
-export function Seasons({ dengue }: { dengue: Snapshot["dengue"] }) {
+/** The weekly counts of the state cut into seasons, or into years for what peaks in winter. */
+function seasonsOf(outlook: Outlook, start: 1 | 10) {
+  const { first, cases } = outlook.state, all = new Map<number, number[]>(), end = weeksBetween(first, outlook.lastComplete) + 1;
+  cases.slice(0, end).forEach((value, i) => {
+    const week = addWeeks(first, i), season = start === 10 ? seasonOf(week) : epiWeek(week).year;
+    all.set(season, [...(all.get(season) ?? []), value]);
+  });
+  const now = Math.max(...all.keys()), total = (values: number[]) => values.reduce((a, b) => a + b, 0);
+  // A first season cut short would look like a quiet one, and a year without cases says nothing.
+  const shown = [...all].filter(([season, values]) => season >= now - 6 && (season === now || (values.length > 45 && total(values) > 0)));
+  const largest = shown.reduce((a, b) => (total(b[1]) > total(a[1]) ? b : a), [0, []] as [number, number[]])[0];
+  const color = (season: number) => (season === now ? "#a3d0ef" : season === largest ? "#d9634f" : season === now - 1 ? "#b98c2f" : "#3f4b55");
+  const name = (season: number) => (start === 10 ? `${season - 1}/${String(season).slice(2)}` : String(season));
+  return { shown, now, largest, color, name };
+}
+
+export function seasonLegend(outlook: Outlook, start: 1 | 10) {
+  const { shown, now, largest, color, name } = seasonsOf(outlook, start), has = (s: number) => shown.some(([season]) => season === s);
+  return [
+    { color: color(now), text: largest === now ? `${name(now)}, a maior` : name(now), line: true }, ...(largest && largest !== now ? [{ color: color(largest), text: `${name(largest)}, a maior`, line: true }] : []),
+    ...(has(now - 1) && largest !== now - 1 ? [{ color: color(now - 1), text: name(now - 1), line: true }] : []), ...(shown.length > 3 ? [{ color: "#56616b", text: "Outras", line: true }] : []),
+  ];
+}
+
+/** This season against the ones before. On a logarithmic scale where one epidemic would flatten all the others. */
+export function Seasons({ outlook, start, log, name }: { outlook: Outlook; start: 1 | 10; log: boolean; name: string }) {
   const [box, { width, height, unit }] = useSize<HTMLDivElement>();
   const { show, hide, tip } = useTip();
   const m = { left: 48 * unit, right: 10 * unit, top: 8, bottom: 20 * unit };
-  const seasons = new Map<number, number[]>();
-  dengue.notified.forEach((value, i) => {
-    const season = seasonOf(addWeeks(dengue.first, i));
-    seasons.set(season, [...(seasons.get(season) ?? []), value]);
-  });
-  const now = Math.max(...seasons.keys());
-  const shown = [...seasons].filter(([season]) => season >= now - 6 && season > 2015);
+  const { shown, now, largest, color, name: nameOf } = useMemo(() => seasonsOf(outlook, start), [outlook, start]);
+  const peak = Math.max(...shown.flatMap(([, v]) => v), 4), floor = peak > 9000 ? 10 : 1;
   const x = scaleLinear([0, 51], [m.left, width - m.right]);
-  const y = scaleLog([10, 40000], [height - m.bottom, m.top]).clamp(true);
-  const draw = line<number>((_, i) => x(i), (v) => y(Math.max(v, 10)));
-  const color = (season: number) => (season === now ? "#a3d0ef" : season === 2024 ? "#d9634f" : season === 2025 ? "#b98c2f" : "#3f4b55");
-  const current = seasons.get(now)!;
+  const y = log ? scaleLog([floor, peak * 1.2], [height - m.bottom, m.top]).clamp(true) : scaleLinear([0, peak], [height - m.bottom, m.top]).nice(4);
+  const ticks = log ? [1, 10, 100, 1000, 10000].filter((t) => t >= floor && t <= peak * 1.2) : y.ticks(4).filter(Number.isInteger);
+  const draw = line<number>((_, i) => x(Math.min(i, 51)), (v) => y(log ? Math.max(v, floor) : v));
+  const current = shown.find(([s]) => s === now)![1], first = start - 1;
   return (
     <div ref={box} className="chart">
       {width > 0 && height > 0 && (
-        <svg width={width} height={height} role="img" aria-label="Notificações de dengue por semana, temporada a temporada" onPointerLeave={hide}
+        <svg width={width} height={height} role="img" aria-label={`${name} por semana, ${start === 10 ? "temporada a temporada" : "ano a ano"}`} onPointerLeave={hide}
           onPointerMove={(e) => {
             const i = Math.round(x.invert(e.nativeEvent.offsetX));
             if (i < 0 || i > 51) return hide();
-            const rows = shown.filter(([, v]) => v[i] !== undefined).map(([s, v]): [string, string, string] => [`${s - 1}/${String(s).slice(2)}`, count(v[i]), color(s)]).reverse();
-            show(e, <TipRows title={`${i + 1}ª semana da temporada`} rows={rows} />);
+            const rows = shown.filter(([, v]) => v[i] !== undefined).map(([s, v]): [string, string, string] => [nameOf(s), count(v[i]), color(s)]).reverse();
+            show(e, <TipRows title={`${i + 1}ª semana ${start === 10 ? "da temporada" : "do ano"}`} rows={rows} />);
           }}>
-          {[10, 100, 1000, 10000].map((t) => <g key={t} className="grid"><line x1={m.left} x2={width - m.right} y1={y(t)} y2={y(t)} /><text x={m.left - 6} y={y(t)} dy="0.32em" textAnchor="end">{count(t)}</text></g>)}
-          {[9, 11, 1, 3, 5, 7].map((month, i) => <text key={month} className="tick" x={x(i * 8.7)} y={height - 5}>{monthName(month)}</text>)}
-          {shown.filter(([s]) => s !== now).map(([s, v]) => <path key={s} d={draw(v)!} fill="none" stroke={color(s)} strokeWidth={s >= 2024 ? 1.75 : 1.25} strokeLinejoin="round" />)}
-          {/* The last week is still filling up, so the line stops before it instead of showing a fall. */}
-          <path d={draw(current.slice(0, -1))!} fill="none" stroke={color(now)} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
-          {current.length > 1 && <circle className="ring" cx={x(current.length - 2)} cy={y(Math.max(10, current.at(-2)!))} r={4.5} fill={color(now)} />}
+          {ticks.map((t) => <g key={t} className="grid"><line x1={m.left} x2={width - m.right} y1={y(t)} y2={y(t)} /><text x={m.left - 6} y={y(t)} dy="0.32em" textAnchor="end">{count(t)}</text></g>)}
+          {[0, 2, 4, 6, 8, 10].map((k) => <text key={k} className="tick" x={x(k * 4.35)} y={height - 5}>{monthName((first + k) % 12)}</text>)}
+          {[...shown].filter(([s]) => s !== now).sort(([a], [b]) => Number(a === largest || a === now - 1) - Number(b === largest || b === now - 1))
+            .map(([s, v]) => <path key={s} d={draw(v)!} fill="none" stroke={color(s)} strokeWidth={s === largest || s === now - 1 ? 1.75 : 1.25} strokeLinejoin="round" />)}
+          {current.length > 1 && <path d={draw(current)!} fill="none" stroke={color(now)} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />}
+          <circle className="ring" cx={x(Math.min(51, current.length - 1))} cy={y(log ? Math.max(floor, current.at(-1)!) : current.at(-1)!)} r={4.5} fill={color(now)} />
         </svg>
       )}
       {tip}
     </div>
+  );
+}
+
+/** The forecast beside two simple rules, in the same test. */
+export function ScoreBars({ model, calendar, current }: { model: number; calendar: number; current: number }) {
+  return (
+    <ul className="lead scores">
+      {([["Esta previsão", model], ["Só a época do ano", calendar], ["Só os casos atuais", current]] as const).map(([name, value], i) => (
+        <li key={name}><span>{name}</span><div><i className={i ? "plain" : ""} style={{ width: `${value * 100}%` }} /></div><b>{value.toFixed(2).replace(".", ",")}</b></li>
+      ))}
+    </ul>
   );
 }
 

@@ -1,12 +1,12 @@
 # Outbreak Watch RS
 
-Where the next dengue outbreaks may appear in Rio Grande do Sul, Brazil: the chance for each of its 497 municipalities and 30 health regions over the next four weeks, from open public health data. RSV has a smaller forecast by region. Covid, mpox, influenza, chikungunya and zika are counted beside them.
+Where the next outbreaks may appear in Rio Grande do Sul, Brazil, from open public health data. Seven diseases, each with a forecast for four weeks, alerts on the map, and every month since the first record: dengue by municipality (497) and health region (30), and covid, mpox, influenza, RSV, chikungunya and zika by region.
 
 This is an independent study, not an official health alert.
 
-![Every disease in the state](docs/overview.png)
+![Dengue now: the alerts and the chance for each municipality](docs/dashboard.png)
 
-![The dengue forecast](docs/dashboard.png)
+![Covid month by month, with its rises and falls](docs/history.png)
 
 ## What counts as a case
 
@@ -21,9 +21,13 @@ Mpox is shown by macroregion and year, and by week only for the whole state. Wit
 
 ## What counts as an outbreak
 
-At least 100 probable cases per 100,000 people in four weeks, and at least five cases. The first number is where the Ministry of Health starts calling an incidence medium.
+For dengue, at least 100 probable cases per 100,000 people in four weeks, and at least five cases. The first number is where the Ministry of Health starts calling an incidence medium. The other diseases have no official limit, so theirs, in the second table below, are choices of this study.
+
+An alert is critical when a place is already past its limit with ten cases or more. It is serious when it is past the limit with fewer, or has a chance of 50% or more. It is a warning from a chance of 20%, or when ten cases or more are at least double the four weeks before. Mpox and zika, where the limit is a single case, never go above a warning.
 
 ## How well it works
+
+### Dengue
 
 Each season, October to September, was predicted by a model trained only on the seasons before it, with the newest weeks as incomplete as they were at the time. Average precision, from 0 to 1:
 
@@ -43,7 +47,20 @@ Share of a season's first outbreaks that had a chance of 10% or more beforehand:
 
 In a small town an outbreak can be six cases with none before them, so regions are easier to predict than municipalities. Regional chances between 15% and 70% run somewhat high. This week's weather, El Niño, and data from the two neighbouring states were tested and did not help ([notes](research/south-region.md)).
 
-RSV, the virus behind most bronchiolitis, has a smaller forecast: the chance that a health region has 3 or more severe cases per 100,000 people in four weeks. Tested on 2023 to 2026, its average precision was 0.73, against 0.64 for the time of the year alone. The gain came from 2025 and 2026; in the two years before, they were about even. Influenza, covid and chikungunya were tried the same way and did not clearly beat simple rules, and mpox and zika have too few cases in the state to learn from.
+### The other diseases
+
+One model for each, by health region (mpox by macroregion), tested on 2023 to 2026. The federal files are three weeks behind, so these forecasts start after that gap.
+
+| Disease | Limit in four weeks | Time of year alone | Current cases alone | Model | Better than the average rate |
+|---|---|---|---|---|---|
+| RSV | 3 per 100,000, at least 5 | 0.64 | 0.69 | 0.74 | 45% |
+| Influenza | 3 per 100,000, at least 5 | 0.60 | 0.43 | 0.61 | 29% |
+| Covid | 1 per 100,000, at least 3 | 0.53 | 0.65 | 0.67 | 17% |
+| Chikungunya | 3 cases | 0.20 | 0.29 | 0.41 | 16% |
+| Mpox | 1 case | 0.38 | 0.21 | 0.38 | 14% |
+| Zika | 1 case | 0.19 | 0.12 | 0.19 | 6% |
+
+The last column compares the errors with always giving the average rate, which scores 0%; dengue by region scores 61%. For mpox and zika the model is no better than the time of year alone, and the dashboard calls those forecasts weak. Each recipe was chosen among 18 on these same years, so the real scores are probably a little lower.
 
 The replay screen puts every past forecast beside what happened:
 
@@ -62,7 +79,7 @@ uv run python -m pipeline.sources     # about 1.6 GB on the first run
 uv run python -m pipeline.clean
 uv run python -m pipeline.places
 uv run python -m pipeline.forecast    # add "test" to repeat the backtest
-uv run python -m pipeline.rsv         # the same
+uv run python -m pipeline.regional    # the same, for the other diseases
 uv run --env-file .env python -m pipeline.load
 
 cd web

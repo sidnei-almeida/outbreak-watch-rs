@@ -121,6 +121,9 @@ create table if not exists sources (
     newest  date not null
 );
 
+-- The first RSV forecast, before every disease had one in disease_forecasts.
+drop table if exists region_forecasts;
+
 -- The start of the last week that is nearly complete: two weeks before InfoDengue's newest, and for the federal files
 -- the last week that had ended three weeks before the file did.
 create or replace view complete_weeks as

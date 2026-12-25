@@ -6,6 +6,7 @@ Usage: uv run --env-file .env python -m pipeline.load
 """
 
 import os
+from datetime import date, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -33,6 +34,12 @@ def every(name: str) -> pl.DataFrame:
     return pl.concat([pl.read_parquet(path) for path in sorted((CLEAN / name).glob("*.parquet"))])
 
 
+def last_complete(newest: date) -> date:
+    """The start of the last nearly complete week of a federal file, as in the view complete_weeks."""
+    day = newest - timedelta(27)
+    return day - timedelta(day.isoweekday() % 7)
+
+
 def tables() -> dict[str, pl.DataFrame]:
     places = pl.read_parquet(CLEAN / "municipalities.parquet")
     people = pl.read_parquet(CLEAN / "population.parquet").filter(pl.col("year") == TODAY.year)
@@ -56,8 +63,9 @@ def tables() -> dict[str, pl.DataFrame]:
     )
     # In the federal dictionary, 1 is a case confirmed by the laboratory.
     confirmed = every("mpox").filter(pl.col("result") == "1")
+    # Up to the same week as every other count on the dashboard.
     mpox = (
-        confirmed.join(places.select(pl.col("id").cast(pl.Int32).alias("municipality"), "macroregion"), on="municipality")
+        confirmed.filter(pl.col("onset") < last_complete(newest("mpox")) + WEEK).join(places.select(pl.col("id").cast(pl.Int32).alias("municipality"), "macroregion"), on="municipality")
         .group_by("macroregion", year=pl.col("onset").dt.year()).agg(confirmed=pl.len())
     )
     counted = pl.concat([
