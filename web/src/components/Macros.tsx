@@ -13,8 +13,8 @@ import { finder, match, Search, steps } from "./Table";
 const ACROSS = 6;
 
 /** So few places and cases that every case can be seen: a block for each place, with a panel of lights for each year and one light for each case. The first one is wide, so seven fill eight. */
-export function Macros({ places, grades, year, selected, onSelect, plain }: { places: Place[]; grades?: Map<number, Grade>; /** The current one. */ year: number; selected?: number; onSelect?: (id: number) => void; /** Only the counts, without the chance. */ plain?: boolean }) {
-  const chances = !plain && places.some((p) => p.chance !== null), years = [year - 2, year - 1, year], first = Math.min(...places.flatMap((p) => Object.keys(p.years ?? {}).map(Number)), year);
+export function Macros({ places, grades, year, selected, onSelect }: { places: Place[]; grades?: Map<number, Grade>; /** The current one. */ year: number; selected?: number; onSelect: (id: number) => void }) {
+  const chances = places.some((p) => p.chance !== null), years = [year - 2, year - 1, year], first = Math.min(...places.flatMap((p) => Object.keys(p.years ?? {}).map(Number)), year);
   const since = (p: Place) => Object.values(p.years ?? {}).reduce((a, b) => a + b, 0), rows = [...places].sort((a, b) => (chances ? (b.chance ?? 0) - (a.chance ?? 0) : since(b) - since(a)));
   // Four rows of lights, or as many as the busiest year needs.
   const down = Math.max(4, Math.ceil(Math.max(...places.flatMap((p) => years.map((y) => p.years?.[y] ?? 0))) / ACROSS)), at = (i: number) => ({ x: (i % ACROSS) * 9 + 1, y: (down - 1 - Math.floor(i / ACROSS)) * 9 + 1 });
@@ -22,7 +22,7 @@ export function Macros({ places, grades, year, selected, onSelect, plain }: { pl
   const [query, setQuery] = useState(""), found = new Map(rows.map((p) => [p.id, match(p, query)])), named = finder(query), hits = rows.filter((p) => found.get(p.id)).sort((a, b) => named(b) - named(a));
   return (
     <div className="macros">
-      {onSelect && <Search value={query} onChange={setQuery} found={hits.length} of={rows.length} onEnter={() => { if (query && hits[0]) onSelect(hits[0].id); }} />}
+      <Search value={query} onChange={setQuery} found={hits.length} of={rows.length} onEnter={() => { if (query && hits[0]) onSelect(hits[0].id); }} />
       <Scroll>
         <ul className="tiles" onKeyDown={steps}>
           {rows.map((p, k) => {
@@ -44,7 +44,7 @@ export function Macros({ places, grades, year, selected, onSelect, plain }: { pl
               </>
             );
             const label = `${p.name}, ${p.chance === null ? "" : `chance de ${percent(p.chance)}, `}${years.map((y) => `${count(p.years?.[y] ?? 0)} em ${y}`).join(", ")}`;
-            return <li key={p.id} className={found.get(p.id) ? undefined : "off"}>{onSelect ? <button type="button" className="tile" aria-label={label} aria-pressed={p.id === selected} onClick={() => onSelect(p.id)}>{body}</button> : <div className="tile">{body}</div>}</li>;
+            return <li key={p.id} className={found.get(p.id) ? undefined : "off"}><button type="button" className="tile" aria-label={label} aria-pressed={p.id === selected} onClick={() => onSelect(p.id)}>{body}</button></li>;
           })}
         </ul>
       </Scroll>

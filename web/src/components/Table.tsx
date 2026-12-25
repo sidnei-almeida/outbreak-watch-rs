@@ -35,7 +35,7 @@ type RowProps<T> = { row: T; /** The city inside it that the search found. */ in
 const Row = memo(function Row<T extends Named>({ row, inside, on, columns, onSelect }: RowProps<T>) {
   return (
     <tr data-row={row.id} aria-selected={onSelect && on} onClick={() => onSelect?.(row.id)}>
-      <td className="name"><div>{onSelect ? <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(row.id); }}>{row.name}</button> : <span>{row.name}</span>}<small>{inside ? `inclui ${inside}` : row.within.replace("Região de ", "")}</small></div></td>
+      <td className="name"><div>{onSelect ? <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(row.id); }}>{row.name}</button> : <span>{row.name}</span>}<small>{inside ? `inclui ${inside}` : row.within.replace("Região de ", "").replace(" regiões de saúde", " regiões")}</small></div></td>
       {columns.map((c) => <td key={c.key} className={c.className ?? c.key}>{c.cell(row)}</td>)}
     </tr>
   );
