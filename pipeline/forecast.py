@@ -43,6 +43,8 @@ from pipeline.panel import (
 RESULTS = Path("research/results")
 SITE_FILES = Path("web/public/data")
 BANDS = (0, 0.02, 0.05, 0.1, 0.2, 0.4, 0.6, 0.8, 1.01)
+# The dashboard picks one of these for each disease (research/alerts.md).
+ALERT_CUTS = (0.2, 0.3)
 # Three years of history come before the first example.
 FIRST_EXAMPLE = 156
 TEST_SEASONS = range(2019, 2027)
@@ -192,6 +194,15 @@ def bands(result: dict, method: str) -> list[dict]:
     return out
 
 
+def warnings(chance: np.ndarray, truth: np.ndarray) -> list[dict]:
+    """How the forecast does as an alert, for each chance that could be asked for: how many came true, and how many events had one."""
+    out = []
+    for cut in ALERT_CUTS:
+        given = chance >= cut
+        out.append({"from": cut, "given": int(given.sum()), "right": round(float(truth[given].mean()), 3), "found": round(float(truth[given].sum() / truth.sum()), 3)})
+    return out
+
+
 def lead_times(result: dict, method: str, series: Series, chance: float = 0.1) -> list[dict]:
     """Of each place's first outbreak of a season, the share that had a warning at least so many weeks before.
 
@@ -260,7 +271,7 @@ def main(what: str = "") -> None:
             result = backtest(data)
             summary = report(result)
             show(summary)
-            summary |= {"method": method, "bands": bands(result, method), "lead": lead_times(result, method, data["series"])}
+            summary |= {"method": method, "bands": bands(result, method), "warnings": warnings(result[method], result["outbreak"]), "lead": lead_times(result, method, data["series"])}
             if level == "municipalities":
                 write_replay(result, method, data["series"])
             RESULTS.mkdir(parents=True, exist_ok=True)

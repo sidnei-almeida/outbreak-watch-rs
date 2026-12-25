@@ -3,10 +3,10 @@
 import { useCallback, useMemo, useState } from "react";
 import { addWeeks, count, decimal, epiWeek, per100k, percent, span } from "@/lib/format";
 import { band, CALM_LINE, DISEASE, GRADE, heat, isCalm, onScale, OVER, rateBands, ruleText } from "@/lib/scales";
-import { placesOf, ruleOf, signsOf, skillOf, sorted, type Alert, type AllScores, type Grade, type Place } from "@/lib/situation";
+import { placesOf, ruleOf, signsOf, skillOf, sorted, type Alert, type AllScores, type Grade, type Place, precisionsOf } from "@/lib/situation";
 import { placeFor } from "@/lib/local";
 import { useWeekly } from "@/lib/useAsked";
-import type { Disease, Level, Snapshot } from "@/lib/types";
+import type { Level, Snapshot } from "@/lib/types";
 import { Mark } from "./Alerts";
 import { Confidence, Fact, Gauge, HeatRuler, Move, Ruler, ScoreLine } from "./brand";
 import { Num } from "./Glyph";
@@ -122,10 +122,4 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
       </Panel>
     </div>
   );
-}
-
-function precisionsOf(disease: Disease, level: Level, scores: AllScores) {
-  if (disease !== "dengue") { const { calendar, current, model } = scores.others[disease].methods; return { model: model.precision, calendar: calendar.precision, current: current.precision }; }
-  const { all, method } = scores.dengue[level];
-  return { model: all.methods[method].precision, calendar: all.methods.calendar.precision, current: all.methods.current.precision };
 }

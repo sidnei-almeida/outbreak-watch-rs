@@ -57,7 +57,7 @@ export type Outlook = {
 /** The test of a forecast by region. `always_average` is the Brier score of always saying the average. */
 export type OtherScores = {
   rate: number; cases: number; examples: number; high: number; always_average: number;
-  methods: Record<"calendar" | "current" | "model", { precision: number; brier: number }>; bands: Scores["bands"];
+  methods: Record<"calendar" | "current" | "model", { precision: number; brier: number }>; bands: Scores["bands"]; warnings: Scores["warnings"];
 };
 
 export type Method = "calendar" | "current" | "line" | "trees" | "both";
@@ -68,5 +68,7 @@ export type Scores = {
   new: Group;
   method: Method;
   bands: { from: number; to: number; said: number; happened: number; examples: number }[];
+  /** As an alert, for each chance that could be asked for: the part of them that came true, and of the events that had one. */
+  warnings: { from: number; given: number; right: number; found: number }[];
   lead: { weeks: number; warned: number; outbreaks: number }[];
 };

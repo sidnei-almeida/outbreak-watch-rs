@@ -98,7 +98,7 @@ export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores 
           {view === "historico" && <History data={data} scores={scores} focus={focus} onFocus={change} />}
           {view === "retrospectiva" && <Replay key={disease} data={data} scores={scores} disease={disease} place={focus.place} onChoose={choose} />}
           {view === "geral" && <General data={data} scores={scores} alerts={alerts} place={focus.place} locals={locals} local={local} onChoose={choose} onOpen={open} />}
-          {reading && <Method scores={scores} data={data} />}
+          {reading && <Method scores={scores} data={data} start={disease} />}
         </div>
         <footer className="foot">{about}</footer>
       </main>

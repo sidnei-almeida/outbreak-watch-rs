@@ -276,17 +276,10 @@ export function Honesty({ bands }: { bands: { said: number; happened: number; ex
   );
 }
 
-const FIFTY = 50;
-/** Of every fifty first outbreaks, how many had a warning, by how early it came. */
-export function LeadDots({ lead }: { lead: { weeks: number; warned: number }[] }) {
-  return (
-    <ul className="lead">
-      {lead.map((l) => {
-        const lit = Math.round(l.warned * FIFTY), d = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `M${8 + ((from + i) % 25) * 16} ${8 + Math.floor((from + i) / 25) * 16}h0`).join("");
-        return <li key={l.weeks}><div><Num>{`${Math.round(l.warned * 100)}%`}</Num><span>{l.weeks === 1 ? "1 semana antes" : `${l.weeks} semanas antes`}</span></div><svg viewBox="0 0 400 32" role="img" aria-label={`${lit} de cada ${FIFTY}`}><path d={d(lit, FIFTY)} className="off" /><path d={d(0, lit)} className="on" /></svg></li>;
-      })}
-    </ul>
-  );
+/** Of every fifty, how many. */
+export function Fifty({ part, label }: { part: number; label: string }) {
+  const lit = Math.round(part * 50), d = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `M${8 + ((from + i) % 25) * 16} ${8 + Math.floor((from + i) / 25) * 16}h0`).join("");
+  return <svg className="fifty" viewBox="0 0 400 32" role="img" aria-label={label}><path d={d(lit, 50)} className="off" /><path d={d(0, lit)} className="on" /></svg>;
 }
 
 /** The last six years in months, one light each, so that the seasons line up. */

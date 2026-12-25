@@ -593,5 +593,19 @@
    "warned": 0.747,
    "outbreaks": 537
   }
+ ],
+ "warnings": [
+  {
+   "from": 0.2,
+   "given": 7598,
+   "right": 0.616,
+   "found": 0.744
+  },
+  {
+   "from": 0.3,
+   "given": 6175,
+   "right": 0.696,
+   "found": 0.683
+  }
  ]
 }

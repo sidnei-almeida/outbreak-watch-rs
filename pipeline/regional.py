@@ -35,7 +35,7 @@ from sklearn.metrics import average_precision_score, brier_score_loss
 from sklearn.preprocessing import StandardScaler
 
 from pipeline.clean import CLEAN
-from pipeline.forecast import GROUPS, RESULTS, SITE_FILES
+from pipeline.forecast import GROUPS, RESULTS, SITE_FILES, warnings
 from pipeline.panel import AHEAD
 from pipeline.signals import GAP, Table, build, group_of, index_of, is_high, week_at
 
@@ -215,7 +215,7 @@ def backtest(table: Table, spec: Spec) -> tuple[dict, dict]:
         "rate": spec.rate, "cases": spec.cases, "examples": len(y), "high": int(y.sum()), "always_average": round(share * (1 - share), 4),
         "methods": {name: {"precision": round(average_precision_score(y, whole[name].reshape(-1)), 3),
                            "brier": round(brier_score_loss(y, whole[name].reshape(-1)), 4)} for name in (*RULES, "model")},
-        "bands": bands,
+        "bands": bands, "warnings": warnings(model, y),
     }
     return summary, whole
 

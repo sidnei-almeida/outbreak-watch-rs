@@ -115,3 +115,9 @@ export function skillOf(disease: Disease, scores: AllScores): { gain: number; na
   }
   return { gain, name: gain >= 0.35 ? "Boa" : gain >= 0.15 ? "Razoável" : "Fraca" };
 }
+
+export function precisionsOf(disease: Disease, level: Level, scores: AllScores) {
+  if (disease !== "dengue") { const { calendar, current, model } = scores.others[disease].methods; return { model: model.precision, calendar: calendar.precision, current: current.precision }; }
+  const { all, method } = scores.dengue[level];
+  return { model: all.methods[method].precision, calendar: all.methods.calendar.precision, current: all.methods.current.precision };
+}
