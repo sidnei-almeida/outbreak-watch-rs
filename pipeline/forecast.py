@@ -137,7 +137,7 @@ def reasons(model: Pipeline, names: list[str], past: np.ndarray, now: np.ndarray
     scaler, line_ = model[0], model[-1]
     parts = (scaler.transform(now) - scaler.transform(past).mean(axis=0)) * line_.coef_[0]
     groups = np.array([group_of(name) for name in names])
-    return {f"from_{group}": parts[:, groups == group].sum(axis=1).round(3) for group in GROUPS}
+    return {f"from_{group}": parts[:, groups == group].sum(axis=1).astype(float).round(3) for group in GROUPS}
 
 
 def current(data: dict, method: str) -> pl.DataFrame:
@@ -153,7 +153,7 @@ def current(data: dict, method: str) -> pl.DataFrame:
     chance = np.mean([model.predict_proba(now)[:, 1] for model in fitted.values()], axis=0)
     return pl.DataFrame({
         "id": series.places["id"], "last_week": [series.weeks[last]] * len(chance),
-        "chance": chance.round(4), "already": data["already"][:, last],
+        "chance": chance.astype(float).round(4), "already": data["already"][:, last],
         "cases": series.signal[:, last - AHEAD + 1:last + 1].sum(axis=1).astype(int),
         **reasons(fitted["line"], data["used"], past, now),
     })
