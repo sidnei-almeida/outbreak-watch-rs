@@ -10,7 +10,8 @@ type Props = {
   label: string;
   level: Level;
   color: (id: number) => string;
-  selected?: number | null;
+  /** One place, or the regions that make up a larger one. */
+  selected?: number | number[] | null;
   onSelect?: (id: number) => void;
   onHover: (e: React.PointerEvent, id: number | null) => void;
 };
@@ -18,7 +19,7 @@ type Props = {
 /** The state, by municipality or by health region. The ranking beside it holds the same data for the keyboard. */
 export const StateMap = memo(function StateMap({ label, level, color, selected, onSelect, onHover }: Props) {
   const shapes = level === "region" ? regions : places;
-  const chosen = selected ? shapes.find(([id]) => Number(id) === selected)?.[1] : undefined;
+  const wanted = selected ? [selected].flat() : [], chosen = shapes.filter(([id]) => wanted.includes(Number(id))).map(([, d]) => d).join("");
   const at = (e: React.SyntheticEvent) => Number((e.target as SVGElement).dataset?.id) || null;
   return (
     <svg

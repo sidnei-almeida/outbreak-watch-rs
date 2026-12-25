@@ -21,6 +21,8 @@ create table if not exists dengue_weekly (
     primary key (municipality, week)
 );
 
+alter table dengue_weekly add column if not exists deaths integer not null default 0;
+
 -- What InfoDengue said about the newest weeks each time we asked. Nobody else keeps this, and with time it shows
 -- how much each city's count grows after the first look.
 create table if not exists dengue_first_looks (
@@ -67,9 +69,32 @@ create table if not exists mpox_yearly (
     primary key (macroregion, year)
 );
 
+-- Only for the whole state, for the same reason.
+create table if not exists mpox_weekly (
+    week   date primary key,
+    cases  integer not null,
+    deaths integer not null
+);
+
+-- Chikungunya and zika: probable cases from the federal records. They are counted, not forecast.
+create table if not exists counted_weekly (
+    municipality integer not null references municipalities,
+    week         date not null,
+    disease      text not null,
+    cases        integer not null,
+    deaths       integer not null,
+    primary key (municipality, week, disease)
+);
+
 create table if not exists loads (
     id        integer generated always as identity primary key,
     loaded_at timestamptz not null default now(),
     last_week date not null,
     changed   integer not null
 );
+
+-- Every disease with a municipality, in one shape. Dengue here is what InfoDengue heard of, which arrives first.
+create or replace view disease_weekly as
+    select municipality, week, 'dengue' as disease, notified as cases, deaths from dengue_weekly
+    union all select municipality, week, disease, cases, deaths from counted_weekly
+    union all select municipality, week, virus, cases, deaths from respiratory_weekly where virus in ('covid', 'influenza', 'rsv');

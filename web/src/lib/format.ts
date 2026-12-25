@@ -10,6 +10,10 @@ const one = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFr
 export const count = (value: number) => whole.format(value);
 export const decimal = (value: number) => one.format(value);
 
+const upToOne = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }), fine = new Intl.NumberFormat("pt-BR", { maximumSignificantDigits: 1 });
+/** Rare diseases need the decimals that common ones do not. */
+export const rate = (value: number) => (value >= 100 ? count(value) : value >= 1 ? upToOne.format(value) : fine.format(value));
+
 /** Below ten percent, a tenth makes a difference. */
 export function percent(value: number): string {
   if (value < 0.001) return "<0,1%";

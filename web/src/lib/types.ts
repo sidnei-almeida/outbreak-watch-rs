@@ -9,6 +9,7 @@ export type Place = {
   /** For a municipality, its health region. For a region, its macroregion. */
   within: string;
   region: number;
+  macroregion: string;
   people: number;
   altitude: number | null;
   chance: number;
@@ -40,8 +41,17 @@ export type Snapshot = {
     regions: { id: number; cases: number; before: number; intensive: number; deaths: number }[];
     lastComplete: string;
   };
-  mpox: { year: number; confirmed: number }[];
+  diseases: Record<Disease, Outlook>;
+  /** The only place smaller than the state where mpox is shown, and only by year. */
+  mpox: { macroregion: string; years: Record<number, number> }[];
 };
+
+export type Disease = "dengue" | "covid" | "mpox" | "influenza" | "rsv" | "chikungunya" | "zika";
+/** Cases in the last four complete weeks and in the four before, in the last 52 and in the 52 before, and deaths in the last 52. */
+export type Tally = [now: number, before: number, year: number, yearBefore: number, deaths: number];
+/** Weekly counts from `first`. They go on for a few weeks after the last complete one. */
+export type Course = { first: string; cases: number[]; deaths: number[] };
+export type Outlook = { lastComplete: string; state: Course; tally: Tally; /** Places without cases in two years are left out. */ municipalities: Record<number, Tally> };
 
 export type History = { first: string; notified: number[]; probable: number[] };
 

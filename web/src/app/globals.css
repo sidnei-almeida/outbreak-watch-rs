@@ -204,26 +204,49 @@ td.run .spark { margin-left: auto; }
 .versus tr.sum td { font-weight: 600; }
 .versus td.best { color: var(--light); font-weight: 600; }
 
+/* Overview */
+.overview { display: grid; gap: calc(10 * var(--u)); min-height: 0; grid-template: "f f f" auto "map rank detail" minmax(0, 1fr) / minmax(0, 1.05fr) minmax(0, 1.1fr) minmax(0, 1fr); }
+.picks { grid-area: f; }
+.picks button { flex: 1 1 0; min-width: 0; text-align: left; display: grid; padding: calc(9 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u)); position: relative; transition: background-color 0.15s; }
+.picks button + button { border-left: 1px solid var(--line); }
+.picks button:hover { background: var(--raised); }
+.picks button[aria-pressed="true"] { background: #1a242d; box-shadow: inset 0 -2px var(--light); }
+.term { color: var(--soft); font-size: calc(12.5 * var(--u)); }
+[aria-pressed="true"] .term { color: var(--ink); font-weight: 600; }
+.big { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: calc(23 * var(--u)); line-height: 1.3; font-weight: 500; letter-spacing: -0.015em; }
+.fine { color: var(--muted); font-size: calc(11.5 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.back { color: var(--light); font-size: calc(12 * var(--u)); }
+.back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.overview .figure { margin-bottom: 0; padding-top: 0; }
+.overview .detail .row { border-top: 0; margin-top: 0; }
+.years { margin-top: calc(10 * var(--u)); border-top: 1px solid var(--line); font-size: calc(12.5 * var(--u)); }
+.years th:first-child, .years td:first-child { padding-left: 0; width: auto; }
+.years th:last-child, .years td:last-child { padding-right: 0; }
+.years thead th { position: static; box-shadow: none; }
+
 /* Situation */
-.situation { display: grid; gap: calc(10 * var(--u)); min-height: 0; grid-template: "f f f" auto "map rank detail" minmax(0, 1fr) "seasons breath trust" calc(212 * var(--u)) / minmax(0, 1.12fr) minmax(0, 1.1fr) minmax(0, 0.92fr); }
+.situation { display: grid; gap: calc(10 * var(--u)); min-height: 0; grid-template: "f f f" auto "map rank detail" minmax(0, 1fr) "seasons seasons trust" calc(212 * var(--u)) / minmax(0, 1.12fr) minmax(0, 1.1fr) minmax(0, 0.92fr); }
 .situation .figures { grid-area: f; }
 .map-panel { grid-area: map; } .ranking { grid-area: rank; } .detail-panel { grid-area: detail; }
-.seasons { grid-area: seasons; } .breath { grid-area: breath; } .trust { grid-area: trust; }
+.seasons { grid-area: seasons; } .trust { grid-area: trust; }
 
 /* On a desktop, everything fits in one screen and only lists scroll. A short screen scrolls the page instead of squeezing the panels. */
 @media (min-width: 1240px) and (min-height: 860px) { .shell { height: 100dvh; } }
 @media (min-width: 1240px) and (max-height: 859px) {
   .situation { grid-template-rows: auto calc(560 * var(--u)) calc(230 * var(--u)); }
+  .overview { grid-template-rows: auto calc(590 * var(--u)); }
   .replay { grid-template-rows: max(430px, 100dvh - 300px) auto; }
   .respiratory { grid-template-rows: auto calc(320 * var(--u)) calc(440 * var(--u)); }
   .method { grid-template-rows: calc(380 * var(--u)) auto; }
 }
 @media (max-width: 1500px) {
+  .picks .spark, .overview .panel > header p { display: none; }
   .situation .panel > header p, .ranking .run, .situation .figures .spark { display: none; }
-  .breath > header { flex-wrap: wrap; } .breath .tools { margin-left: 0; }
 }
 @media (max-width: 1239px) {
-  .situation { grid-template: "f f" auto "map rank" calc(560 * var(--u)) "detail detail" auto "seasons breath" calc(250 * var(--u)) "trust trust" auto / minmax(0, 1fr) minmax(0, 1fr); }
+  .situation { grid-template: "f f" auto "map rank" calc(560 * var(--u)) "detail detail" auto "seasons trust" calc(250 * var(--u)) / minmax(0, 1fr) minmax(0, 1fr); }
+  .overview { grid-template: "f f" auto "map rank" calc(560 * var(--u)) "detail detail" auto / minmax(0, 1fr) minmax(0, 1fr); }
+  .picks button { flex: 1 1 24%; }
   .detail .chart { min-height: calc(190 * var(--u)); }
   .figures { flex-wrap: wrap; }
   .situation .figures > div { flex: 1 1 33%; }
@@ -241,9 +264,11 @@ td.run .spark { margin-left: auto; }
   .status { font-size: 12px; } nav { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; } nav::-webkit-scrollbar { display: none; }
   nav button { padding: 9px 10px; } nav button:first-child { padding-left: 0; } nav button::after { inset: auto 10px 0; } nav button:first-child::after { left: 0; }
   main { padding: 8px; }
-  .situation, .replay, .respiratory, .method { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+  .overview, .situation, .replay, .respiratory, .method { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
   .tools { flex-wrap: wrap; min-width: 0; margin-left: 0; flex-shrink: 1; gap: 8px; }
   .situation .figures > div, .figures > div { flex: 1 1 50%; border-left: 0 !important; border-bottom: 1px solid var(--line); }
+  .picks button { flex: 1 1 50%; border-left: 0 !important; border-bottom: 1px solid var(--line); } .years { display: block; overflow-x: auto; }
+  .overview .ranking .moved { display: none; }
   .figures p { white-space: normal; } .figures dt { white-space: normal; }
   .map-box { height: 96vw; flex: none; } .ranking, .respiratory .panel:not(.wide) { height: 460px; }
   .chart { min-height: 210px; } .run { display: none; } th, td { padding-inline: 5px; } td.name { max-width: 128px; }

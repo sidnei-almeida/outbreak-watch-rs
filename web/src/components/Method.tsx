@@ -9,6 +9,7 @@ import { Panel, Segmented } from "./ui";
 
 const SOURCES = [
   ["InfoDengue", "https://info.dengue.mat.br"], ["Dengue, Ministério da Saúde", "https://dadosabertos.saude.gov.br/dataset/arboviroses-dengue"],
+  ["Chikungunya", "https://dadosabertos.saude.gov.br/dataset/arboviroses-febre-de-chikungunya"], ["Zika", "https://dadosabertos.saude.gov.br/dataset/arboviroses-zika-virus"],
   ["Casos respiratórios graves", "https://dadosabertos.saude.gov.br/dataset/srag-2019-a-2026"], ["Mpox", "https://dadosabertos.saude.gov.br/dataset/mpox"],
   ["População e mapas, IBGE", "https://servicodados.ibge.gov.br/api/docs"], ["Clima, NASA POWER", "https://power.larc.nasa.gov"],
 ];
@@ -21,7 +22,10 @@ export function Method({ scores, data }: { scores: Record<Level, Scores>; data: 
     <div className="method">
       <Panel title="Como a previsão é feita">
         <div className="scroll prose">
-          <h3>O que é um surto aqui</h3>
+          <h3>O que é um caso</h3>
+          <p>Dengue são as notificações que o InfoDengue reúne. Chikungunya e zika são casos prováveis: todos os notificados, menos os descartados. Covid, influenza e VSR são só internações e casos graves, porque os casos leves não são contados. Mpox são casos confirmados em laboratório, por macrorregião, para não apontar ninguém.</p>
+          <p>Fora a dengue, as três semanas mais novas ficam fora das contas, porque ainda estão chegando.</p>
+          <h3>O que é um surto</h3>
           <p>A previsão é só para dengue. Um surto são pelo menos 100 casos prováveis por 100 mil habitantes em quatro semanas, e no mínimo cinco casos. O primeiro número é o limite que o Ministério da Saúde usa para incidência média.</p>
           <h3>De onde vem</h3>
           <p>O InfoDengue conta as notificações de cada semana. Os registros do Ministério da Saúde chegam semanas depois e dizem quais eram casos prováveis: eles são o gabarito. O último caso provável no arquivo federal é da semana de {longDate(data.dengue.lastProbable)}.</p>

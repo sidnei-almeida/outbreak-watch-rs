@@ -1,10 +1,23 @@
 # Outbreak Watch RS
 
-Where the next dengue outbreaks may appear in Rio Grande do Sul, Brazil: the chance for each of its 497 municipalities and 30 health regions over the next four weeks, from open public health data. Severe respiratory cases and mpox are shown without a forecast.
+Where the next dengue outbreaks may appear in Rio Grande do Sul, Brazil: the chance for each of its 497 municipalities and 30 health regions over the next four weeks, from open public health data. Covid, mpox, influenza, RSV, chikungunya and zika are counted beside it, without a forecast.
 
 This is an independent study, not an official health alert.
 
-![The dashboard](docs/dashboard.png)
+![Every disease in the state](docs/overview.png)
+
+![The dengue forecast](docs/dashboard.png)
+
+## What counts as a case
+
+| Disease | Cases | Source | Delay |
+|---|---|---|---|
+| Dengue | Notified | InfoDengue | About a week |
+| Chikungunya, zika | Probable: all that were not discarded | Ministry of Health | Three weeks |
+| Covid, influenza, RSV | Severe, mostly in hospital | Ministry of Health | Three weeks |
+| Mpox | Confirmed by a laboratory | Ministry of Health | Three weeks |
+
+Mpox is shown by macroregion and year, and by week only for the whole state. With so few cases, anything finer could point to a person.
 
 ## What counts as an outbreak
 
@@ -59,4 +72,4 @@ npm run dev
 
 ## Sources
 
-[InfoDengue](https://info.dengue.mat.br) for the weekly notifications. [Ministry of Health](https://dadosabertos.saude.gov.br) for dengue, severe respiratory and mpox records. [IBGE](https://servicodados.ibge.gov.br/api/docs) for population and borders. [NASA POWER](https://power.larc.nasa.gov) for climate, [NOAA](https://www.cpc.ncep.noaa.gov) for El Niño, [Open-Meteo](https://open-meteo.com) for altitude.
+[InfoDengue](https://info.dengue.mat.br) for the weekly notifications. [Ministry of Health](https://dadosabertos.saude.gov.br) for dengue, chikungunya, zika, severe respiratory and mpox records. [IBGE](https://servicodados.ibge.gov.br/api/docs) for population and borders. [NASA POWER](https://power.larc.nasa.gov) for climate, [NOAA](https://www.cpc.ncep.noaa.gov) for El Niño, [Open-Meteo](https://open-meteo.com) for altitude.

@@ -1,3 +1,6 @@
+import { rate } from "./format";
+import type { Disease } from "./types";
+
 /** Bands of chance. The words are ours; the study's page says so. */
 export const RISK = [
   { from: 0, color: "#1b2229", name: "Muito baixo", text: "até 1%" },
@@ -19,6 +22,28 @@ export const INCIDENCE = [
 export function band<T extends { from: number }>(bands: readonly T[], value: number): T {
   return bands.findLast((b) => value >= b.from) ?? bands[0];
 }
+
+/** Steps that split the places with cases into four groups, because zika and dengue live on very different scales. */
+export function rateBands(values: number[]): { from: number; color: string; text: string }[] {
+  const colors = INCIDENCE.map((b) => b.color), sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
+  if (!sorted.length) return [{ from: 0, color: colors[0], text: "0" }];
+  const cuts = [...new Set([0.35, 0.65, 0.88].map((part) => Number(sorted[Math.floor(part * (sorted.length - 1))].toPrecision(sorted[0] >= 10 ? 2 : 1))))].sort((a, b) => a - b);
+  return [
+    { from: 0, color: colors[0], text: "0" }, { from: Number.MIN_VALUE, color: colors[1], text: `até ${rate(cuts[0])}` },
+    ...cuts.map((cut, i) => ({ from: cut, color: colors[i + 2 + (3 - cuts.length)], text: i + 1 < cuts.length ? `${rate(cut)} a ${rate(cuts[i + 1])}` : `mais de ${rate(cut)}` })),
+  ];
+}
+
+/** What a case is depends on where each disease is recorded. */
+export const DISEASE: Record<Disease, { name: string; counts: string }> = {
+  dengue: { name: "Dengue", counts: "Notificações" },
+  covid: { name: "Covid", counts: "Internações e casos graves" },
+  mpox: { name: "Mpox", counts: "Casos confirmados" },
+  influenza: { name: "Influenza", counts: "Internações e casos graves" },
+  rsv: { name: "VSR", counts: "Internações e casos graves" },
+  chikungunya: { name: "Chikungunya", counts: "Casos prováveis" },
+  zika: { name: "Zika", counts: "Casos prováveis" },
+};
 
 export const VIRUS = {
   covid: { name: "Covid", color: "#5b9fd0" },

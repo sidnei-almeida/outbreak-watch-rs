@@ -1,7 +1,8 @@
 import "server-only";
 import { neon } from "@neondatabase/serverless";
 import { addWeeks, weeksBetween } from "./format";
-import type { History, Level, Place, Snapshot, Virus } from "./types";
+import { DISEASES } from "./places";
+import type { Course, Disease, History, Level, Outlook, Place, Snapshot, Tally, Virus } from "./types";
 
 const FIRST = "2015-01-04";
 const FIRST_RESPIRATORY = "2019-01-06";
@@ -27,9 +28,18 @@ function fill<T>(rows: T[], first: string, length: number, week: (row: T) => str
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
+/** The federal files go on for some weeks after the last complete one, and InfoDengue stops at its last week. */
+function courseOf(rows: Record<string, unknown>[], disease: Disease, last: string): Course {
+  const length = weeksBetween(FIRST_RESPIRATORY, last) + 1 + (disease === "dengue" ? 0 : RESPIRATORY_DELAY), week = (r: Record<string, unknown>) => r.week as string;
+  return {
+    first: FIRST_RESPIRATORY, cases: fill(rows, FIRST_RESPIRATORY, length, week, (r) => r.cases as number),
+    deaths: fill(rows, FIRST_RESPIRATORY, length, week, (r) => r.deaths as number),
+  };
+}
+
 export async function readSnapshot(): Promise<Snapshot> {
   const sql = database();
-  const [forecasts, places, recent, state, breathing, breathingRegions, mpox, load] = await sql.transaction([
+  const [forecasts, places, recent, state, breathing, breathingRegions, mpox, load, weekly, mpoxWeekly, tallies] = await sql.transaction([
     sql`select level, id, last_week::text as week, chance, already, cases, from_own_cases, from_surroundings, from_season, from_history, from_place
         from forecasts where last_week = (select max(last_week) from forecasts)`,
     sql`select id, name, region_id, region, macroregion, altitude, population from municipalities order by id`,
@@ -41,8 +51,18 @@ export async function readSnapshot(): Promise<Snapshot> {
     sql`select region_id, week::text, sum(cases)::int as cases, sum(deaths)::int as deaths, sum(intensive_care)::int as intensive
         from respiratory_weekly join municipalities on id = municipality
         where week > (select max(week) from respiratory_weekly) - 90 group by region_id, week`,
-    sql`select year, sum(confirmed)::int as confirmed from mpox_yearly group by year order by year`,
+    sql`select macroregion, year, confirmed from mpox_yearly`,
     sql`select loaded_at::text from loads order by id desc limit 1`,
+    sql`select disease, week::text, sum(cases)::int as cases, sum(deaths)::int as deaths from disease_weekly
+        where week >= ${FIRST_RESPIRATORY}::date group by disease, week`,
+    sql`select 'mpox' as disease, week::text, cases, deaths from mpox_weekly`,
+    sql`with counted as (
+          select w.*, case when disease = 'dengue' then (select max(last_week) from forecasts) else (select max(week) from respiratory_weekly) - ${RESPIRATORY_DELAY * 7}::int end as last
+          from disease_weekly w)
+        select municipality, disease, (sum(cases) filter (where week > last - 28))::int as now,
+          (sum(cases) filter (where week <= last - 28 and week > last - 56))::int as before, (sum(cases) filter (where week > last - 364))::int as year,
+          (sum(cases) filter (where week <= last - 364))::int as year_before, (sum(deaths) filter (where week > last - 364))::int as deaths
+        from counted where week <= last and week > last - 728 group by municipality, disease having sum(cases) > 0`,
   ], { readOnly: true });
   if (!forecasts.length) throw new Error("There is no forecast in the database: run pipeline.load");
 
@@ -67,7 +87,7 @@ export async function readSnapshot(): Promise<Snapshot> {
   const municipalities: Place[] = forecasts.filter((f) => f.level === "municipality").map((f) => {
     const p = place.get(f.id)!, weeks = series.get(f.id)!;
     return {
-      ...shared(f), id: f.id, name: p.name, within: `Região de ${regionName.get(p.region_id)}`, region: p.region_id,
+      ...shared(f), id: f.id, name: p.name, within: `Região de ${regionName.get(p.region_id)}`, region: p.region_id, macroregion: p.macroregion,
       people: p.population, altitude: Math.round(p.altitude), before: previous(weeks), recent: weeks,
     };
   });
@@ -75,7 +95,7 @@ export async function readSnapshot(): Promise<Snapshot> {
     const list = members.get(f.id)!;
     const weeks = Array.from({ length: RECENT }, (_, i) => sum(list.map((p) => series.get(p.id)![i])));
     return {
-      ...shared(f), id: f.id, name: regionName.get(f.id)!, within: `R${String(f.id % 1000).padStart(2, "0")} · ${list[0].macroregion}`, region: f.id,
+      ...shared(f), id: f.id, name: regionName.get(f.id)!, within: `R${String(f.id % 1000).padStart(2, "0")} · ${list[0].macroregion}`, region: f.id, macroregion: list[0].macroregion,
       people: sum(list.map((p) => p.population)), altitude: null, before: previous(weeks), recent: weeks,
     };
   });
@@ -86,6 +106,17 @@ export async function readSnapshot(): Promise<Snapshot> {
   const breaths = weeksBetween(FIRST_RESPIRATORY, lastBreath) + 1;
   const lastComplete = addWeeks(lastBreath, -RESPIRATORY_DELAY);
   const virusOf = (name: string): Virus => (VIRUSES.includes(name as Virus) ? (name as Virus) : "unspecified");
+  const outlook = (disease: Disease): Outlook => {
+    const last = disease === "dengue" ? lastWeek : lastComplete;
+    const course = courseOf([...weekly, ...mpoxWeekly].filter((r) => r.disease === disease), disease, last);
+    const end = weeksBetween(FIRST_RESPIRATORY, last) + 1, over = (values: number[], from: number, to: number) => sum(values.slice(end - from, end - to));
+    return {
+      lastComplete: last, state: course,
+      tally: [over(course.cases, 4, 0), over(course.cases, 8, 4), over(course.cases, 52, 0), over(course.cases, 104, 52), over(course.deaths, 52, 0)],
+      municipalities: Object.fromEntries(tallies.filter((t) => t.disease === disease)
+        .map((t) => [t.municipality, [t.now, t.before, t.year, t.year_before, t.deaths].map((n) => n ?? 0) as Tally])),
+    };
+  };
   const ago = (week: string) => weeksBetween(week, lastComplete);
 
   return {
@@ -111,8 +142,21 @@ export async function readSnapshot(): Promise<Snapshot> {
         };
       }),
     },
-    mpox: mpox as Snapshot["mpox"],
+    diseases: Object.fromEntries(DISEASES.map((d) => [d, outlook(d)])) as Snapshot["diseases"],
+    mpox: [...new Set(places.map((p) => p.macroregion as string))].sort().map((macroregion) => ({
+      macroregion, years: Object.fromEntries(mpox.filter((r) => r.macroregion === macroregion).map((r) => [r.year, r.confirmed])),
+    })),
   };
+}
+
+/** One disease in one place, week by week. */
+export async function readCourse(disease: Disease, level: Level, id: number): Promise<Course> {
+  const [rows, ends] = await database().transaction((sql) => [
+    sql`select week::text, sum(cases)::int as cases, sum(deaths)::int as deaths from disease_weekly join municipalities m on m.id = municipality
+        where disease = ${disease} and week >= ${FIRST_RESPIRATORY}::date and (case when ${level} = 'region' then m.region_id else m.id end) = ${id} group by week`,
+    sql`select (select max(last_week) from forecasts)::text as live, ((select max(week) from respiratory_weekly) - ${RESPIRATORY_DELAY * 7}::int)::text as federal`,
+  ], { readOnly: true });
+  return courseOf(rows, disease, disease === "dengue" ? ends[0].live : ends[0].federal);
 }
 
 export async function readHistory(level: Level, id: number): Promise<History> {

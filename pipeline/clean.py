@@ -4,13 +4,14 @@ Each case keeps two dates: when the symptoms began and when the record was typed
 With both, `pipeline.forecast` can see the past as it looked at the time, before late records arrived.
 Weeks are epidemiological: from Sunday to Saturday, named by their Sunday.
 
-Usage: uv run python -m pipeline.clean [dengue] [respiratory] [mpox]
+Usage: uv run python -m pipeline.clean [dengue] [chikungunya] [zika] [respiratory] [mpox]
 """
 
 import shutil
 import sys
 import tempfile
 import zipfile
+from functools import partial
 from pathlib import Path
 
 import polars as pl
@@ -91,6 +92,20 @@ def dengue_year(source: Path, target: Path) -> None:
         valid_dates(cases).collect(engine="streaming").write_parquet(target)
 
 
+def counted_year(discarded: str, source: Path, target: Path) -> None:
+    """Chikungunya and zika. Like the Ministry, a probable case is any that was not discarded."""
+    with tempfile.TemporaryDirectory(dir=CLEAN) as folder:
+        probable(scan(unzip(source, folder)), discarded).collect(engine="streaming").write_parquet(target)
+
+
+def probable(data: pl.LazyFrame, discarded: str) -> pl.LazyFrame:
+    here = code("ID_MN_RESI").str.starts_with(STATE_CODE)
+    return valid_dates(data.filter(here & (code("CLASSI_FIN").fill_null("") != discarded)).select(
+        municipality=code("ID_MN_RESI").str.slice(0, 6).cast(pl.Int32),
+        onset=as_date("DT_SIN_PRI"), notified=as_date("DT_NOTIFIC"), entered=pl.lit(None, pl.Date), died=code("EVOLUCAO") == "2",
+    ))
+
+
 def respiratory_year(source: Path, target: Path) -> None:
     data = pl.scan_parquet(source)
     rsv = pl.any_horizontal(code("PCR_VSR") == "1", code("AN_VSR") == "1").fill_null(False)
@@ -111,12 +126,13 @@ def mpox_year(source: Path, target: Path) -> None:
         cases = data.filter(code("ID_MN_RESI").str.starts_with(STATE_CODE)).select(
             municipality=code("ID_MN_RESI").str.slice(0, 6).cast(pl.Int32),
             onset=pl.coalesce(as_date("DT_SIN_PRI"), as_date("DT_NOTIFIC")), notified=as_date("DT_NOTIFIC"),
-            result=pl.col("CLASSI_FIN").str.strip_chars(),
+            result=pl.col("CLASSI_FIN").str.strip_chars(), died=code("EVOLUCAO") == "1",
         )
         cases.collect().write_parquet(target)
 
 
-STEPS = {"dengue": (dengue_year, "csv.zip"), "respiratory": (respiratory_year, "parquet"), "mpox": (mpox_year, "csv.zip")}
+STEPS = {"dengue": (dengue_year, "csv.zip"), "chikungunya": (partial(counted_year, "5"), "csv.zip"), "zika": (partial(counted_year, "2"), "csv.zip"),
+         "respiratory": (respiratory_year, "parquet"), "mpox": (mpox_year, "csv.zip")}
 
 
 def clean(name: str) -> None:

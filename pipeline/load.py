@@ -19,7 +19,8 @@ SCHEMA = Path(__file__).with_name("schema.sql")
 KEYS = {
     "municipalities": ["id"], "dengue_weekly": ["municipality", "week"],
     "dengue_first_looks": ["seen_on", "municipality", "week"], "forecasts": ["level", "id", "last_week"],
-    "respiratory_weekly": ["municipality", "week", "virus"], "mpox_yearly": ["macroregion", "year"],
+    "respiratory_weekly": ["municipality", "week", "virus"], "mpox_yearly": ["macroregion", "year"], "mpox_weekly": ["week"],
+    "counted_weekly": ["municipality", "week", "disease"],
 }
 # These are kept as they were first written.
 DIARIES = {"dengue_first_looks", "forecasts"}
@@ -38,10 +39,11 @@ def tables() -> dict[str, pl.DataFrame]:
     known = places["id"].cast(pl.Int32).implode()
 
     alerts = notifications().filter((pl.col("cases") > 0) & pl.col("municipality").is_in(known)).with_columns(pl.col("cases").cast(pl.Int32))
-    probable = records().filter(pl.col("result") != "discarded").group_by("municipality", "week").agg(probable=pl.len().cast(pl.Int32))
+    probable = records().filter(pl.col("result") != "discarded").group_by("municipality", "week").agg(
+        probable=pl.len().cast(pl.Int32), deaths=pl.col("died").fill_null(False).sum().cast(pl.Int32))
     weekly = (
         alerts.rename({"cases": "notified"}).join(probable, on=["municipality", "week"], how="full", coalesce=True)
-        .with_columns(pl.col("notified", "probable").fill_null(0)).filter(pl.col("municipality").is_in(known))
+        .with_columns(pl.col("notified", "probable", "deaths").fill_null(0)).filter(pl.col("municipality").is_in(known))
     )
     newest = alerts["week"].max()
     looks = alerts.filter(pl.col("week") > newest - MAX_DELAY * WEEK).select(
@@ -52,11 +54,16 @@ def tables() -> dict[str, pl.DataFrame]:
         .agg(cases=pl.len(), intensive_care=pl.col("intensive_care").sum(), deaths=pl.col("died").sum())
     )
     # In the federal dictionary, 1 is a case confirmed by the laboratory.
+    confirmed = every("mpox").filter(pl.col("result") == "1")
     mpox = (
-        every("mpox").filter(pl.col("result") == "1")
-        .join(places.select(pl.col("id").cast(pl.Int32).alias("municipality"), "macroregion"), on="municipality")
+        confirmed.join(places.select(pl.col("id").cast(pl.Int32).alias("municipality"), "macroregion"), on="municipality")
         .group_by("macroregion", year=pl.col("onset").dt.year()).agg(confirmed=pl.len())
     )
+    counted = pl.concat([
+        every(disease).filter(pl.col("municipality").is_in(known)).group_by("municipality", week_of("onset").alias("week"))
+        .agg(cases=pl.len(), deaths=pl.col("died").fill_null(False).sum()).with_columns(disease=pl.lit(disease))
+        for disease in ("chikungunya", "zika")
+    ])
     return {
         "municipalities": places, "dengue_weekly": weekly, "dengue_first_looks": looks,
         "forecasts": pl.concat([
@@ -64,6 +71,8 @@ def tables() -> dict[str, pl.DataFrame]:
             for name, level in (("municipalities", "municipality"), ("regions", "region"))
         ]),
         "respiratory_weekly": breathing, "mpox_yearly": mpox,
+        "mpox_weekly": confirmed.group_by(week_of("onset").alias("week")).agg(cases=pl.len(), deaths=pl.col("died").fill_null(False).sum()),
+        "counted_weekly": counted,
     }
 
 

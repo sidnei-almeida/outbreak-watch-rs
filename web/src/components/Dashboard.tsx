@@ -1,26 +1,26 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { addDays, addWeeks, change, count, decimal, epiWeek, longDate, per100k, percent, shortDate, span, weeksBetween } from "@/lib/format";
+import { addDays, addWeeks, change, count, decimal, epiWeek, longDate, per100k, percent, shortDate, span } from "@/lib/format";
 import { band, INCIDENCE, RISK } from "@/lib/scales";
 import type { Level, Place, Scores, Snapshot } from "@/lib/types";
-import { Columns, LeadBars, Seasons, Spark, virusStacks } from "./charts";
+import { LeadBars, Seasons, Spark } from "./charts";
 import { Detail } from "./Detail";
 import { Method } from "./Method";
+import { Overview } from "./Overview";
 import { Ranking } from "./Ranking";
 import { Replay } from "./Replay";
 import { Respiratory } from "./Respiratory";
 import { StateMap } from "./StateMap";
 import { Legend, Panel, Segmented, TipRows, useTip } from "./ui";
 
-const VIEWS = [["situacao", "Situação"], ["retrospectiva", "Retrospectiva"], ["respiratorias", "Respiratórias"], ["metodo", "Método"]] as const;
+const VIEWS = [["panorama", "Panorama"], ["situacao", "Dengue"], ["retrospectiva", "Retrospectiva"], ["respiratorias", "Respiratórias"], ["metodo", "Método"]] as const;
 type View = (typeof VIEWS)[number][0];
 type Metric = "chance" | "rate";
 const highest = (places: Place[]) => places.reduce((a, b) => (b.chance > a.chance ? b : a));
-const total = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 export function Dashboard({ data, scores }: { data: Snapshot; scores: Record<Level, Scores> }) {
-  const [view, setView] = useState<View>("situacao");
+  const [view, setView] = useState<View>("panorama");
   const week = epiWeek(data.lastWeek);
   return (
     <div className={`shell ${view}`}>
@@ -33,6 +33,7 @@ export function Dashboard({ data, scores }: { data: Snapshot; scores: Record<Lev
         <p className="status"><span>Semana {week.week} de {week.year}</span><span>Dados até {longDate(addDays(data.lastWeek, 6))}</span></p>
       </header>
       <main>
+        {view === "panorama" && <Overview data={data} />}
         {view === "situacao" && <Situation data={data} scores={scores} />}
         {view === "retrospectiva" && <Replay data={data} scores={scores.municipality} />}
         {view === "respiratorias" && <Respiratory data={data} />}
@@ -51,7 +52,6 @@ function Situation({ data, scores }: { data: Snapshot; scores: Record<Level, Sco
   const places = level === "region" ? data.regions : data.municipalities;
   const byId = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const chosen = byId.get(picked[level] ?? 0) ?? highest(places);
-  const stacks = useMemo(() => virusStacks(data.respiratory.byVirus), [data]);
   const select = useCallback((id: number) => setPicked((old) => ({ ...old, [level]: id })), [level]);
   const color = useCallback((id: number) => {
     const p = byId.get(id)!;
@@ -67,7 +67,7 @@ function Situation({ data, scores }: { data: Snapshot; scores: Record<Level, Sco
     <div className="situation">
       <Figures data={data} />
       <Panel
-        title="Risco de dengue" className="map-panel" note={span(addWeeks(data.lastWeek, metric === "chance" ? 1 : -3), 4)}
+        title="Risco de surto" className="map-panel" note={span(addWeeks(data.lastWeek, metric === "chance" ? 1 : -3), 4)}
         tools={<><Segmented label="Nível" value={level} options={[["municipality", "Municípios"], ["region", "Regiões"]]} onChange={setLevel} /><Segmented label="Medida" value={metric} options={[["chance", "Chance"], ["rate", "Incidência"]]} onChange={setMetric} /></>}
       >
         <div className="map-box">
@@ -84,9 +84,6 @@ function Situation({ data, scores }: { data: Snapshot; scores: Record<Level, Sco
         tools={<Legend items={[{ color: "#a3d0ef", text: "Atual", line: true }, { color: "#d9634f", text: "2023/24", line: true }, { color: "#b98c2f", text: "2024/25", line: true }, { color: "#56616b", text: "Outras", line: true }]} />}>
         <Seasons dengue={data.dengue} />
       </Panel>
-      <Panel title="Internações respiratórias" className="breath" tools={<Legend items={stacks.map((v) => ({ color: v.color, text: v.name }))} />}>
-        <Columns first={data.respiratory.first} weeks={52} complete={data.respiratory.lastComplete} series={stacks} label="Internações respiratórias por semana e vírus" />
-      </Panel>
       <Panel title="Antecedência dos avisos" className="trust" note="Primeiros surtos de dengue avisados, por região">
         <LeadBars lead={scores.region.lead} />
       </Panel>
@@ -95,22 +92,17 @@ function Situation({ data, scores }: { data: Snapshot; scores: Record<Level, Sco
 }
 
 function Figures({ data }: { data: Snapshot }) {
-  const { municipalities, regions, dengue, respiratory, mpox, lastWeek } = data;
+  const { municipalities, regions, dengue, diseases, lastWeek } = data, [cases, before, , , deaths] = diseases.dengue.tally;
   const top = highest(municipalities), topRegion = highest(regions), risk = band(RISK, topRegion.chance);
-  const cases = total(dengue.notified.slice(-4)), moved = change(cases, total(dengue.notified.slice(-8, -4)));
-  const watched = municipalities.filter((p) => p.chance >= 0.05).length;
-  const all = Object.values(respiratory.byVirus), length = weeksBetween(respiratory.first, respiratory.lastComplete) + 1;
-  const weekly = Array.from({ length }, (_, i) => total(all.map((v) => v[i])));
-  const breath = total(respiratory.regions.map((r) => r.cases)), breathMoved = change(breath, total(respiratory.regions.map((r) => r.before)));
-  const lastMpox = mpox.at(-1);
+  const watched = municipalities.filter((p) => p.chance >= 0.05).length, already = municipalities.filter((p) => p.already).length;
   return (
     <dl className="figures">
       <div><dt>Risco de dengue no estado</dt><dd><i style={{ background: risk.color }} />{risk.name}</dd><p>Até {percent(topRegion.chance)}, em {topRegion.name}</p></div>
-      <div><dt>Notificações de dengue</dt><dd>{count(cases)}<Spark values={dengue.notified.slice(-26)} /></dd><p>{moved.text} contra as 4 semanas anteriores</p></div>
+      <div><dt>Notificações</dt><dd>{count(cases)}<Spark values={dengue.notified.slice(-26)} /></dd><p>{change(cases, before).text} contra as 4 semanas anteriores</p></div>
       <div><dt>Municípios em atenção</dt><dd>{watched}<small>de {municipalities.length}</small></dd><p>Chance de 5% ou mais até {shortDate(addDays(lastWeek, 34))}</p></div>
-      <div><dt>Maior chance de dengue</dt><dd>{percent(top.chance)}</dd><p>{top.name}, {count(top.cases)} casos em 4 semanas</p></div>
-      <div><dt>Internações respiratórias</dt><dd>{count(breath)}<Spark values={weekly.slice(-26)} /></dd><p>{breathMoved.text}, 4 semanas até {shortDate(addDays(respiratory.lastComplete, 6))}</p></div>
-      {lastMpox && <div><dt>Mpox em {lastMpox.year}</dt><dd>{count(lastMpox.confirmed)}</dd><p>Casos confirmados no arquivo federal</p></div>}
+      <div><dt>Já em nível de surto</dt><dd>{already}<small>de {municipalities.length}</small></dd><p>5 casos ou mais, e 100 por 100 mil</p></div>
+      <div><dt>Maior chance de surto</dt><dd>{percent(top.chance)}</dd><p>{top.name}, {count(top.cases)} casos em 4 semanas</p></div>
+      <div><dt>Mortes em 12 meses</dt><dd>{count(deaths)}</dd><p>Nos registros federais</p></div>
     </dl>
   );
 }

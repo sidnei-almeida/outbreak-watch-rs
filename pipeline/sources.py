@@ -1,6 +1,6 @@
 """Downloads the raw public files, in parallel, keeping what has not changed.
 
-Usage: uv run python -m pipeline.sources [dengue] [alerts] [respiratory] [mpox] [climate] [places]
+Usage: uv run python -m pipeline.sources [dengue] [chikungunya] [zika] [alerts] [respiratory] [mpox] [climate] [places]
        Without names, it downloads everything.
 """
 
@@ -26,6 +26,8 @@ POWER = "https://power.larc.nasa.gov/api/temporal/daily/regional"
 TODAY = date.today()
 STATE = 43
 FIRST_YEAR = 2010
+# Diseases that are counted but not forecast need fewer years.
+COUNTED_SINCE = 2019
 # The state's bounding box, with a margin for the climate grid.
 BOX = {"latitude-min": -34, "latitude-max": -26.5, "longitude-min": -58, "longitude-max": -49}
 CLIMATE = ("T2M", "T2M_MIN", "RH2M", "PRECTOTCORR")
@@ -78,6 +80,20 @@ def dengue() -> list[tuple]:
     return [
         (download, f"{BUCKET}/SINAN/Dengue/csv/DENGBR{year % 100:02d}.csv.zip", RAW / f"dengue/{year}.csv.zip")
         for year in range(FIRST_YEAR, TODAY.year + 1)
+    ]
+
+
+def chikungunya() -> list[tuple]:
+    return [
+        (download, f"{BUCKET}/SINAN/Chikungunya/csv/CHIKBR{year % 100:02d}.csv.zip", RAW / f"chikungunya/{year}.csv.zip")
+        for year in range(COUNTED_SINCE, TODAY.year + 1)
+    ]
+
+
+def zika() -> list[tuple]:
+    return [
+        (download, f"{BUCKET}/SINAN/Zikavirus/csv/ZIKABR{year % 100:02d}.csv.zip", RAW / f"zika/{year}.csv.zip")
+        for year in range(COUNTED_SINCE, TODAY.year + 1)
     ]
 
 
@@ -198,7 +214,7 @@ def places() -> list[tuple]:
     ]
 
 
-GROUPS = {"dengue": dengue, "alerts": alerts, "respiratory": respiratory, "mpox": mpox, "climate": climate, "places": places}
+GROUPS = {"dengue": dengue, "chikungunya": chikungunya, "zika": zika, "alerts": alerts, "respiratory": respiratory, "mpox": mpox, "climate": climate, "places": places}
 
 
 def run(job: tuple) -> str:
