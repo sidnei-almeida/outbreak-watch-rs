@@ -135,7 +135,8 @@ def respiratory_year(source: Path, target: Path) -> None:
     virus = code("CLASSI_FIN").replace_strict(VIRUS, default="open")
     cases = data.filter(code("CO_MUN_RES").str.starts_with(STATE_CODE)).select(
         municipality=code("CO_MUN_RES").str.slice(0, 6).cast(pl.Int32),
-        onset=as_date("DT_SIN_PRI"), notified=as_date("DT_NOTIFIC"), entered=as_date("DT_DIGITA"),
+        # A record only says which virus it was after the laboratory answers.
+        onset=as_date("DT_SIN_PRI"), notified=as_date("DT_NOTIFIC"), entered=pl.max_horizontal(as_date("DT_DIGITA"), as_date("DT_PCR")),
         virus=pl.when((virus == "other virus") & rsv).then(pl.lit("rsv")).otherwise(virus),
         age=pl.when(code("TP_IDADE") == "3").then(pl.col("NU_IDADE_N").cast(pl.Int16, strict=False)).otherwise(0),
         intensive_care=code("UTI") == "1", died=code("EVOLUCAO") == "2",

@@ -51,6 +51,17 @@ create table if not exists forecasts (
     primary key (level, id, last_week)
 );
 
+-- Diseases other than dengue: the chance of a busy month, by region, for the four weeks that start in `first_week`.
+-- Kept as published, for the same reason.
+create table if not exists region_forecasts (
+    disease    text not null,
+    region_id  integer not null,
+    first_week date not null,
+    chance     real not null check (chance between 0 and 1),
+    made_at    timestamptz not null default now(),
+    primary key (disease, region_id, first_week)
+);
+
 create table if not exists respiratory_weekly (
     municipality   integer not null references municipalities,
     week           date not null,

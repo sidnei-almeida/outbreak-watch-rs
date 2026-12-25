@@ -41,7 +41,7 @@ function courseOf(rows: Record<string, unknown>[], disease: Disease, last: strin
 
 export async function readSnapshot(): Promise<Snapshot> {
   const sql = database();
-  const [forecasts, places, recent, state, breathing, breathingRegions, mpox, load, weekly, mpoxWeekly, tallies, ends] = await sql.transaction([
+  const [forecasts, places, recent, state, breathing, breathingRegions, mpox, load, weekly, mpoxWeekly, tallies, ends, rsv] = await sql.transaction([
     sql`select level, id, last_week::text as week, chance, from_own_cases, from_surroundings, from_season, from_history, from_place
         from forecasts where last_week = (select max(last_week) from forecasts)`,
     sql`select id, name, region_id, region, macroregion, altitude, population from municipalities order by id`,
@@ -65,6 +65,8 @@ export async function readSnapshot(): Promise<Snapshot> {
           (sum(cases) filter (where week <= last - 364))::int as year_before, (sum(deaths) filter (where week > last - 364))::int as deaths
         from counted where week <= last and week > last - 728 group by municipality, disease having sum(cases) > 0`,
     sql`select disease, week::text from complete_weeks`,
+    sql`select region_id, chance, first_week::text as first from region_forecasts
+        where disease = 'rsv' and first_week = (select max(first_week) from region_forecasts where disease = 'rsv')`,
   ], { readOnly: true });
   if (!forecasts.length) throw new Error("There is no forecast in the database: run pipeline.load");
 
@@ -147,6 +149,7 @@ export async function readSnapshot(): Promise<Snapshot> {
       }),
     },
     diseases: Object.fromEntries(DISEASES.map((d) => [d, outlook(d)])) as Snapshot["diseases"],
+    rsv: { first: rsv[0]?.first ?? "", chances: Object.fromEntries(rsv.map((r) => [r.region_id, r.chance])) },
     mpox: [...new Set(places.map((p) => p.macroregion as string))].sort().map((macroregion) => ({
       macroregion, years: Object.fromEntries(mpox.filter((r) => r.macroregion === macroregion).map((r) => [r.year, r.confirmed])),
     })),

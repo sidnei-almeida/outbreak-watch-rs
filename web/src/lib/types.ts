@@ -44,6 +44,8 @@ export type Snapshot = {
     lastComplete: string;
   };
   diseases: Record<Disease, Outlook>;
+  /** The chance of a busy month of RSV in each region, for the four weeks from `first`. */
+  rsv: { first: string; chances: Record<number, number> };
   /** The only place smaller than the state where mpox is shown, and only by year. */
   mpox: { macroregion: string; years: Record<number, number> }[];
 };
@@ -56,6 +58,8 @@ export type Course = { first: string; cases: number[]; deaths: number[] };
 export type Outlook = { lastComplete: string; state: Course; tally: Tally; /** Places without cases in two years are left out. */ municipalities: Record<number, Tally> };
 
 export type History = { first: string; notified: number[]; probable: number[] };
+
+export type RsvScores = { rate: number; cases: number; all: Record<"calendar" | "model", { precision: number; brier: number }>; bands: Scores["bands"] };
 
 export type Method = "calendar" | "current" | "line" | "trees" | "both";
 type Score = { brier: number; precision: number; auc: number };

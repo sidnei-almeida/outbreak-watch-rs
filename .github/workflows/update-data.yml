@@ -35,7 +35,7 @@ jobs:
       - name: Clean
         run: uv run --no-sync python -m pipeline.clean && uv run --no-sync python -m pipeline.places
       - name: Forecast
-        run: uv run --no-sync python -m pipeline.forecast
+        run: uv run --no-sync python -m pipeline.forecast && uv run --no-sync python -m pipeline.rsv
       - name: Load the database in one transaction
         run: uv run --no-sync python -m pipeline.load
         env:

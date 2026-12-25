@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { count, longDate } from "@/lib/format";
 import { RISK } from "@/lib/scales";
-import type { Level, Scores, Snapshot } from "@/lib/types";
+import rsvScores from "@/data/scores-rsv.json";
+import type { Level, RsvScores, Scores, Snapshot } from "@/lib/types";
 import { Honesty, LeadBars } from "./charts";
 import { Panel, Segmented } from "./ui";
 
@@ -15,6 +16,8 @@ const SOURCES = [
 ];
 const two = (value: number) => value.toFixed(2).replace(".", ",");
 
+const rsv = rsvScores as unknown as RsvScores;
+
 export function Method({ scores, data }: { scores: Record<Level, Scores>; data: Snapshot }) {
   const [level, setLevel] = useState<Level>("region");
   const s = scores[level], tools = <Segmented label="Nível" value={level} options={[["region", "Regiões"], ["municipality", "Municípios"]]} onChange={setLevel} />;
@@ -25,8 +28,11 @@ export function Method({ scores, data }: { scores: Record<Level, Scores>; data: 
           <h3>O que é um caso</h3>
           <p>Dengue são as notificações que o InfoDengue reúne. Chikungunya e zika são casos prováveis: todos os notificados, menos os descartados. Covid, influenza e VSR são só internações e casos graves, porque os casos leves não são contados. Mpox são casos confirmados em laboratório, por macrorregião, para não apontar ninguém.</p>
           <p>As semanas mais novas ficam fora das contas, porque ainda estão chegando: duas na dengue, três nas outras. Na previsão da dengue elas entram, com o atraso descontado.</p>
-          <h3>O que é um surto</h3>
-          <p>A previsão é só para dengue. Um surto são pelo menos 100 casos prováveis por 100 mil habitantes em quatro semanas, e no mínimo cinco casos. O primeiro número é o limite que o Ministério da Saúde usa para incidência média.</p>
+          <h3>O que é um surto de dengue</h3>
+          <p>Um surto são pelo menos 100 casos prováveis por 100 mil habitantes em quatro semanas, e no mínimo cinco casos. O primeiro número é o limite que o Ministério da Saúde usa para incidência média.</p>
+          <h3>A previsão do VSR</h3>
+          <p>Para as regiões de saúde, o painel também dá a chance de um mês em alta de VSR, o vírus por trás da maioria das bronquiolites: {rsv.rate} ou mais casos graves por 100 mil habitantes em quatro semanas, e no mínimo {rsv.cases}. Esse limite é deste estudo. No teste de 2023 a 2026, a precisão média foi {two(rsv.all.model.precision)}, contra {two(rsv.all.calendar.precision)} de olhar só a época do ano. O ganho veio de 2025 e 2026. Nos dois anos antes, os dois quase empataram.</p>
+          <p>Influenza, covid e chikungunya foram testadas do mesmo jeito e não ganharam com clareza de regras simples. Mpox e zika têm poucos casos no estado para um modelo aprender.</p>
           <h3>De onde vem</h3>
           <p>O InfoDengue conta as notificações de cada semana. Os registros do Ministério da Saúde chegam semanas depois e dizem quais eram casos prováveis: eles são o gabarito. O último caso provável no arquivo federal é da semana de {longDate(data.dengue.lastProbable)}.</p>
           <h3>O que o modelo olha</h3>

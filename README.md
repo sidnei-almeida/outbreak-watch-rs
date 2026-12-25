@@ -43,6 +43,8 @@ Share of a season's first outbreaks that had a chance of 10% or more beforehand:
 
 In a small town an outbreak can be six cases with none before them, so regions are easier to predict than municipalities. Regional chances between 15% and 70% run somewhat high. This week's weather, El Niño, and data from the two neighbouring states were tested and did not help ([notes](research/south-region.md)).
 
+RSV, the virus behind most bronchiolitis, has a smaller forecast: the chance that a health region has 3 or more severe cases per 100,000 people in four weeks. Tested on 2023 to 2026, its average precision was 0.73, against 0.64 for the time of the year alone. The gain came from 2025 and 2026; in the two years before, they were about even. Influenza, covid and chikungunya were tried the same way and did not clearly beat simple rules, and mpox and zika have too few cases in the state to learn from.
+
 The replay screen puts every past forecast beside what happened:
 
 ![The replay of February 2024](docs/replay.png)
