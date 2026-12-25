@@ -45,6 +45,12 @@ function Screen({ film, data, scores, disease, place: chosen, onChoose }: { film
   const { show, hide, tip } = useTip();
   const names = useMemo(() => new Map((dengue ? data.municipalities : data.regions).map((p) => [p.id, disease === "mpox" ? `Macrorregião ${p.macroregion}` : dengue ? p.name : `Região de ${p.name}`])), [data, dengue, disease]);
   const place = useMemo(() => new Map(ids.map((id, i) => [id, i])), [ids]);
+  // Mpox is forecast by macroregion, so its regions are drawn, lit and chosen together.
+  const joined = useMemo(() => {
+    if (disease !== "mpox") return {};
+    const areas = Map.groupBy(data.regions, (r) => r.macroregion), of = new Map([...areas.values()].flatMap((rs) => rs.map((r) => [r.id, rs.map((q) => q.id)] as const)));
+    return { group: (id: number) => of.get(id)![0], kin: (id: number) => of.get(id)! };
+  }, [data, disease]);
   // A chosen place stands for itself, for the region that holds it, or for the towns in it, as the forecast needs.
   const mine = useMemo(() => {
     if (chosen === null) return ids;
@@ -80,11 +86,11 @@ function Screen({ film, data, scores, disease, place: chosen, onChoose }: { film
   return (
     <div className={`replay ${calm ? "calm" : ""}`} style={calm ? { "--heat": CALM_LINE } as React.CSSProperties : undefined}>
       <Panel title="O que a previsão dizia" className="stage" note={`Com os dados disponíveis em ${longDate(addDays(weeks[at], 6))}`}>
-        <div className="map-box"><StateMap label="Chance prevista naquela semana" level={level} color={saidColor} selected={alone} onSelect={onChoose} onHover={hover} {...MAP} /></div>
+        <div className="map-box"><StateMap label="Chance prevista naquela semana" level={level} color={saidColor} selected={alone} onSelect={onChoose} onHover={hover} {...joined} {...MAP} /></div>
         <footer><HeatRuler /></footer>
       </Panel>
       <Panel title="O que aconteceu" className="stage" note={`Entre ${span(addWeeks(weeks[at], gap), 4).replace(" – ", " e ")}`}>
-        <div className="map-box"><StateMap label={`Lugares: ${had.toLowerCase()}`} level={level} color={wasColor} selected={alone} onSelect={onChoose} onHover={hover} {...MAP} /></div>
+        <div className="map-box"><StateMap label={`Lugares: ${had.toLowerCase()}`} level={level} color={wasColor} selected={alone} onSelect={onChoose} onHover={hover} {...joined} {...MAP} /></div>
         <footer><Ruler dots items={[{ color: QUIET, text: none }, { color: happenedColor, text: had }]} /></footer>
       </Panel>
       <Panel title="Linha do tempo" className="timeline" note={mine.length === 1 ? `Altura é a chance prevista, ${calm ? "branco" : "vermelho"} é quando ${had.toLowerCase()}` : `${dengue ? "Municípios" : "Regiões"} com ${event}, semana a semana`}

@@ -51,12 +51,12 @@ const SOURCES = {
   // Each pixel asks how far it is from the front of every wave, so the waves cost nothing outside the graphics card.
   dots: [`${PLACE} in vec3 p; uniform sampler2D tint; uniform vec2 size; uniform float light, edge, top; uniform int count; uniform vec4 source[${WAVES}]; uniform vec2 beat[${WAVES}]; uniform float band; out vec3 c; out float r; out vec2 cut;
     void main() {
-      float sides = floor(fract(p.z) * 4. + .5); vec4 k = texelFetch(tint, ivec2(int(p.z), 0), 0); vec2 at = place(p.xy); float lit = 0.;
+      float sides = floor(fract(p.z) * 16. + .5); vec4 k = texelFetch(tint, ivec2(int(p.z), 0), 0); vec2 at = place(p.xy); float lit = 0.;
       for (int i = 0; i < count; i++) { float far = distance(at, source[i].xy); if (far < source[i].z) for (int w = 0; w < 2; w++) lit = max(lit, max(0., 1. - abs(far - beat[i][w] * source[i].z) / band) * (1. - beat[i][w]) * source[i].w); }
       lit = min(1., ceil(lit * 4.) / 4.);
       // Over the chosen place only the wave is drawn, and its pixels grow with it instead of mixing with the colour below.
       r = size.x / 2. * size.y * (top > 0. ? lit : 1.);
-      cut = vec2(mod(sides, 2.), floor(sides / 2.)) * edge * r;
+      vec4 ends = mod(floor(sides / vec4(1., 2., 4., 8.)), 2.); cut = max(ends.xy, ends.zw * .5) * edge * r;
       c = mix(k.rgb * light, vec3(.92, .13, .16), top > 0. ? 1. : lit);
       gl_Position = top > 0. && lit <= 0. ? vec4(2., 2., 0., 1.) : clip(at); gl_PointSize = 2. * (r * ratio + 1.);
     }`, `${INK} in vec3 c; in float r; in vec2 cut; uniform float ratio;
@@ -305,12 +305,12 @@ export class Stage {
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, size, gl.FLOAT, false, 0, 0);
     return array;
   }
-  /** The pixels of one depth, made the first time the camera needs them. The sides where a region ends are a fraction beside the number of the shape. */
+  /** The pixels of one depth, made the first time the camera needs them. The sides where a region and a municipality end are a fraction beside the number of the shape. */
   private grid(card: Card, level: Level, depth: number): Dots {
     const { group } = this.look!, key = `${level}${depth}${group && !depth ? "joined" : ""}`, old = card.dots.get(key);
     if (old) return old;
-    const { points, at } = lattice(level, this.pitch, depth), ends = depth ? null : borders(this.pitch, group ?? ((id) => id));
-    if (ends) for (let i = 0; i < points.length; i += 3) points[i + 2] += (ends.get(`${Math.round(points[i] / this.pitch)},${Math.round(points[i + 1] / this.pitch)}`) ?? 0) / 4;
+    const { points, at } = lattice(level, this.pitch, depth), ends = depth ? null : borders("region", this.pitch, group ?? ((id) => id)), towns = ends && level === "municipality" ? borders(level, this.pitch, (id) => id) : null;
+    if (ends) for (let i = 0; i < points.length; i += 3) { const at = `${Math.round(points[i] / this.pitch)},${Math.round(points[i + 1] / this.pitch)}`; points[i + 2] += ((ends.get(at) ?? 0) + 4 * (towns?.get(at) ?? 0)) / 16; }
     const made = { array: this.list(card.gl, points, 3), count: points.length / 3, at };
     card.dots.set(key, made);
     return made;

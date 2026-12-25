@@ -85,9 +85,9 @@ export function lattice(level: Level, pitch: number, depth: number): { points: F
   return { points: new Float32Array(found), at };
 }
 
-/** The pixels of the first depth that end a region, or a group of them: 1 when the next one to the right is of another, 2 when the one below is, 3 for both. */
-export function borders(pitch: number, group: (id: number) => number): Map<string, number> {
-  const { points } = lattice("region", pitch, 0), { shapes } = atlas().region, owner = new Map<string, number>(), out = new Map<string, number>(), key = (i: number, j: number) => `${i},${j}`;
+/** The pixels of the first depth that end a place, or a group of them: 1 when the next one to the right is of another, 2 when the one below is, 3 for both. */
+export function borders(level: Level, pitch: number, group: (id: number) => number): Map<string, number> {
+  const { points } = lattice(level, pitch, 0), { shapes } = atlas()[level], owner = new Map<string, number>(), out = new Map<string, number>(), key = (i: number, j: number) => `${i},${j}`;
   for (let k = 0; k < points.length; k += 3) owner.set(key(Math.round(points[k] / pitch), Math.round(points[k + 1] / pitch)), group(shapes[points[k + 2]].id));
   for (const [at, mine] of owner) {
     const [i, j] = at.split(",").map(Number), ends = (next: string) => owner.has(next) && owner.get(next) !== mine, sides = (ends(key(i + 1, j)) ? 1 : 0) + (ends(key(i, j + 1)) ? 2 : 0);
