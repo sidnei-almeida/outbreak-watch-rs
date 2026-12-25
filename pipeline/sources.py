@@ -12,12 +12,13 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 RAW = Path("data/raw")
 BUCKET = "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br"
+KNOWN_FILES = Path(__file__).with_name("respiratory-files.json")
 PORTAL = "https://dadosabertos.saude.gov.br/dataset"
 IBGE = "https://servicodados.ibge.gov.br/api"
 ALERTS = "https://info.dengue.mat.br/api/alertcity"
@@ -97,14 +98,48 @@ def alerts() -> list[tuple]:
     return jobs
 
 
+def exists(url: str) -> bool:
+    try:
+        with fetch(url, method="HEAD"):
+            return True
+    except urllib.error.HTTPError as error:
+        if error.code in (403, 404):
+            return False
+        raise
+
+
+def respiratory_files() -> dict[str, str]:
+    """The name of each year's file, which carries the date it was made.
+
+    The Ministry's portal lists them, but does not answer GitHub's machines. The files themselves are on public
+    storage that does, so there the search starts from the last names seen and looks for newer dates."""
+    known = json.loads(KNOWN_FILES.read_text())
+    try:
+        with fetch(f"{PORTAL}/srag-2019-a-2026", tries=1) as response:
+            page = response.read().decode("utf-8", "ignore")
+        listed = dict(re.findall(r"/SRAG/(\d{4})/(INFLUD\d\d-\d\d-\d\d-\d{4})\.parquet", page))
+    except (urllib.error.URLError, TimeoutError, ConnectionError):
+        listed = {}
+    if listed:
+        if listed != known:
+            KNOWN_FILES.write_text(json.dumps(dict(sorted(listed.items())), indent=1) + "\n")
+        return listed
+    # Only the last two years still change. A new year has no known name yet.
+    for year in (TODAY.year - 1, TODAY.year):
+        last = known.get(str(year))
+        since = datetime.strptime(last[-10:], "%d-%m-%Y").date() if last else date(year, 1, 1)
+        names = [f"INFLUD{year % 100}-{TODAY - timedelta(days=back):%d-%m-%Y}" for back in range((TODAY - since).days)]
+        with ThreadPoolExecutor(4) as pool:
+            found = pool.map(exists, [f"{BUCKET}/SRAG/{year}/{name}.parquet" for name in names])
+            known |= {str(year): name for name, there in list(zip(names, found, strict=True))[::-1] if there}
+    return known
+
+
 def respiratory() -> list[tuple]:
-    """The file names carry their date, so the current ones are read from the portal's page."""
-    with fetch(f"{PORTAL}/srag-2019-a-2026") as response:
-        page = response.read().decode("utf-8", "ignore")
-    found = sorted(set(re.findall(r"https://[^\"\\ ]+?/SRAG/(\d{4})/(INFLUD\d\d-\d\d-\d\d-\d{4})\.parquet", page)))
-    if not found:
-        raise ValueError("the portal's page no longer lists the respiratory files")
-    return [(download, f"{BUCKET}/SRAG/{year}/{name}.parquet", RAW / f"respiratory/{year}.parquet") for year, name in found]
+    return [
+        (download, f"{BUCKET}/SRAG/{year}/{name}.parquet", RAW / f"respiratory/{year}.parquet")
+        for year, name in sorted(respiratory_files().items())
+    ]
 
 
 def mpox() -> list[tuple]:
