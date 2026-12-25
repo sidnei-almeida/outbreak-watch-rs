@@ -1,6 +1,6 @@
 """Downloads the raw public files, in parallel, keeping what has not changed.
 
-Usage: uv run python -m pipeline.sources [dengue] [respiratory] [mpox] [climate] [places]
+Usage: uv run python -m pipeline.sources [dengue] [alerts] [respiratory] [mpox] [climate] [places]
        Without names, it downloads everything.
 """
 
@@ -20,6 +20,7 @@ RAW = Path("data/raw")
 BUCKET = "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br"
 PORTAL = "https://dadosabertos.saude.gov.br/dataset"
 IBGE = "https://servicodados.ibge.gov.br/api"
+ALERTS = "https://info.dengue.mat.br/api/alertcity"
 POWER = "https://power.larc.nasa.gov/api/temporal/daily/regional"
 TODAY = date.today()
 STATE = 43
@@ -77,6 +78,23 @@ def dengue() -> list[tuple]:
         (download, f"{BUCKET}/SINAN/Dengue/csv/DENGBR{year % 100:02d}.csv.zip", RAW / f"dengue/{year}.csv.zip")
         for year in range(FIRST_YEAR, TODAY.year + 1)
     ]
+
+
+def alerts() -> list[tuple]:
+    """InfoDengue's weekly count for each municipality. It hears of cases weeks before the federal file does.
+
+    Settled years are asked for once. The last two change as late records arrive."""
+    split = TODAY.year - 2
+    codes = [item["id"] for item in json.loads((RAW / "places/municipalities.json").read_text())]
+    jobs = []
+    for code in codes:
+        for name, first, last in (("settled", FIRST_YEAR, split), ("recent", split + 1, TODAY.year)):
+            url = f"{ALERTS}?geocode={code}&disease=dengue&format=csv&ew_start=1&ew_end=53&ey_start={first}&ey_end={last}"
+            path = RAW / f"alerts/{name}-{last}/{code}.csv"
+            if name == "recent" and path.exists() and time.time() - path.stat().st_mtime > 12 * 3600:
+                path.unlink()
+            jobs.append((once, url, path))
+    return jobs
 
 
 def respiratory() -> list[tuple]:
@@ -145,7 +163,7 @@ def places() -> list[tuple]:
     ]
 
 
-GROUPS = {"dengue": dengue, "respiratory": respiratory, "mpox": mpox, "climate": climate, "places": places}
+GROUPS = {"dengue": dengue, "alerts": alerts, "respiratory": respiratory, "mpox": mpox, "climate": climate, "places": places}
 
 
 def run(job: tuple) -> str:
