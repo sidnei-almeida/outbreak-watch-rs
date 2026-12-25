@@ -9,7 +9,9 @@ import { C } from "@/lib/palette";
 import { band, DISEASE, heatBands, MOVE } from "@/lib/scales";
 import { placesOf, type AllScores, type Place } from "@/lib/situation";
 import type { Level, Snapshot } from "@/lib/types";
-import { useWeekly } from "@/lib/useWeekly";
+import { placeFor } from "@/lib/local";
+import { smooth } from "@/lib/smooth";
+import { useWeekly } from "@/lib/useAsked";
 import { Lights, useGlide, worthOf } from "./charts";
 import { Arrow, Fact, Move, Ruler } from "./brand";
 import type { Focus } from "./Dashboard";
@@ -44,7 +46,7 @@ const yearly = (year: number): Column<Place>[] => [
 export function History({ data, scores, focus, onFocus }: { data: Snapshot; scores: AllScores; focus: Focus; onFocus: (change: Partial<Focus>) => void }) {
   const { disease, level } = focus, rare = disease === "mpox", about = DISEASE[disease], outlook = data.diseases[disease];
   const places = useMemo(() => placesOf(data, disease, level, scores), [data, disease, level, scores]);
-  const place = places.find((p) => p.id === focus.place), weekly = useWeekly(disease, level, (!rare && place?.id) || null), course = place && !rare ? weekly.course : outlook.state;
+  const place = placeFor(data, places, focus.place), weekly = useWeekly(disease, level, (!rare && place?.id) || null), course = place && !rare ? weekly.answer : outlook.state;
   const months = useMemo(() => (course ? monthsOf(course.first, course.cases, outlook.lastComplete) : []), [course, outlook]);
   // Every place starts in the year of the first case in the state, so that a quiet place shows its zeros.
   const firstYear = useMemo(() => yearOf(addDays(outlook.state.first, 7 * Math.max(0, outlook.state.cases.findIndex((n) => n > 0)) + 6)), [outlook]);
@@ -249,13 +251,6 @@ function Turns({ months }: { months: Month[] }) {
       {tip}
     </>
   );
-}
-
-/** A smooth line through all the points that never goes past any of them, so that it shows no peak that did not happen. */
-function smooth(points: [number, number][]) {
-  const step = points[1][0] - points[0][0], slope = points.slice(1).map((p, i) => (p[1] - points[i][1]) / step), last = points.length - 1;
-  const lean = points.map((_, i) => { const a = slope[i - 1], b = slope[i]; return i === 0 ? b : i === last ? a : a * b <= 0 ? 0 : (2 * a * b) / (a + b); });
-  return `M${points[0].join(" ")}` + points.slice(1).map(([x, y], i) => `C${points[i][0] + step / 3} ${points[i][1] + (lean[i] * step) / 3} ${x - step / 3} ${y - (lean[i + 1] * step) / 3} ${x} ${y}`).join("");
 }
 
 /** A movement as one thin line that lights up the way it went, from its first month to its last. */

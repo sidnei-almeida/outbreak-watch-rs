@@ -5,7 +5,7 @@ import { addWeeks, count, decimal, per100k, span } from "@/lib/format";
 import { band, DISEASE, RISK } from "@/lib/scales";
 import type { Alert, Place } from "@/lib/situation";
 import type { Disease, Level, Outlook } from "@/lib/types";
-import { useWeekly } from "@/lib/useWeekly";
+import { useWeekly } from "@/lib/useAsked";
 import { Mark } from "./Alerts";
 import { Dial, Move } from "./brand";
 import { Num } from "./Glyph";
@@ -18,7 +18,7 @@ export const titleOf = (place: Place, disease: Disease, level: Level) => (level 
 
 export function Detail({ disease, level, place, outlook, alert, lead, onClear, onMonths }: { disease: Disease; level: Level; place: Place; outlook: Outlook; alert?: Alert; /** Why this place is here, when nobody chose it. */ lead?: string; onClear: () => void; onMonths: () => void }) {
   const rare = disease === "mpox", { forecast, lastComplete } = outlook, { event, name } = DISEASE[disease];
-  const weekly = useWeekly(disease, level, rare ? null : place.id), course = rare ? outlook.state : (weekly.course ?? weekly.last);
+  const weekly = useWeekly(disease, level, rare ? null : place.id), course = rare ? outlook.state : (weekly.answer ?? weekly.last);
   const [range, setRange] = useState<"104" | "9999">("104");
   const [now, before, year, , deaths] = place.tally, years = Object.keys(place.years ?? {}).map(Number).sort((a, b) => b - a);
   // Only dengue has a forecast smaller than a region.
@@ -48,7 +48,7 @@ export function Detail({ disease, level, place, outlook, alert, lead, onClear, o
       {place.reasons && <><h3>O que pesa na previsão{lent && " da região"}</h3><ReasonDots reasons={place.reasons} /></>}
       <div className="row"><h3>{rare ? "Casos por semana no estado inteiro" : "Casos por semana"}</h3><Segmented label="Período" value={range} options={[["104", "2 anos"], ["9999", disease === "dengue" ? "Desde 2015" : "Desde 2019"]]} onChange={setRange} /></div>
       {course && !weekly.failed ? (
-        <Columns stale={!rare && !weekly.course}
+        <Columns stale={!rare && !weekly.answer}
           first={course.first} weeks={Number(range)} complete={lastComplete} label={`${name} por semana, ${place.name}`} name="Casos" values={course.cases}
           extra={(i) => [...(course.probable ? [["Prováveis", count(course.probable[i])] as [string, string]] : []), ["Mortes", count(course.deaths[i])]]}
         />

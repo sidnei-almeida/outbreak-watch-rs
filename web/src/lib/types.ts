@@ -38,6 +38,8 @@ export type Snapshot = {
 };
 
 export type Disease = "dengue" | "covid" | "mpox" | "influenza" | "rsv" | "chikungunya" | "zika";
+/** Every disease in one place, and what the hospitals saw there in the last four complete weeks and the four before. Mpox is never told by week in a place. */
+export type PlaceCourses = { courses: Partial<Record<Disease, Course>>; wards: { byVirus: Record<Virus, [now: number, before: number]>; intensive: number; deaths: number } };
 /** Cases in the last four complete weeks and in the four before, in the last 52 and in the 52 before, and deaths in the last 52. */
 export type Tally = [now: number, before: number, year: number, yearBefore: number, deaths: number];
 /** Weekly counts from `first`. They go on for a few weeks after the last complete one. */

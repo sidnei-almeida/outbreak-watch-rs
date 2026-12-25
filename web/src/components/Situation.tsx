@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { addWeeks, count, decimal, epiWeek, per100k, percent, span } from "@/lib/format";
 import { band, DISEASE, GRADE, heat, onScale, OVER, rateBands, ruleText } from "@/lib/scales";
 import { alertsOf, placesOf, ruleOf, skillOf, type AllScores, type Grade, type Place } from "@/lib/situation";
+import { placeFor } from "@/lib/local";
+import { useWeekly } from "@/lib/useAsked";
 import type { Disease, Level, Snapshot } from "@/lib/types";
 import { Mark } from "./Alerts";
 import { Confidence, Fact, Gauge, HeatRuler, Move, Ruler, ScoreLine } from "./brand";
@@ -31,7 +33,7 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
   const owner = useMemo(() => new Map(places.flatMap((p) => p.ids.map((id) => [id, p] as const))), [places]);
   const top = useMemo(() => places.reduce((a, b) => ((b.chance ?? -1) > (a.chance ?? -1) || (b.chance === a.chance && b.tally[0] > a.tally[0]) ? b : a)), [places]);
   // With nothing chosen, the panel tells about the most serious alert, or about the highest chance.
-  const picked = places.find((p) => p.id === focus.place), chosen = picked ?? places.find((p) => p.id === alerts.find((a) => a.place && a.level === level)?.place?.id) ?? top;
+  const picked = placeFor(data, places, focus.place), chosen = picked ?? places.find((p) => p.id === alerts.find((a) => a.place && a.level === level)?.place?.id) ?? top;
   const year = epiWeek(outlook.lastComplete).year;
   const rateOf = useCallback((p: Place) => per100k(rare ? (p.years?.[year] ?? 0) : p.tally[0], p.people), [rare, year]);
   const bands = useMemo(() => rateBands(places.map(rateOf)), [places, rateOf]);
@@ -43,14 +45,6 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
   const pick = useCallback((id: number | null) => { const p = id === null ? null : owner.get(id); if (p === undefined) onFocus({ level: "region", place: id }); else onChoose(p && p.id); }, [owner, onChoose, onFocus]);
   const kin = useCallback((id: number) => owner.get(id)?.ids ?? [id], [owner]);
   const group = useCallback((id: number) => owner.get(id)?.id ?? id, [owner]);
-  // A click on the empty parts of the screen clears the choice, and so does Escape.
-  useEffect(() => {
-    if (!picked) return;
-    const away = (e: MouseEvent) => { if (!(e.target as Element).closest(".panel, .map, button, a, input, label, .sheet")) onChoose(null); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onChoose(null); };
-    document.addEventListener("click", away); document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("click", away); document.removeEventListener("keydown", key); };
-  }, [picked, onChoose]);
   const { forecast, lastComplete } = outlook, four = span(addWeeks(lastComplete, -3), 4), ahead = forecast ? span(forecast.first, 4) : "";
   const hover = useCallback((e: React.PointerEvent, id: number | null) => {
     // On the map of municipalities, an alert mark can stand for a whole region.
@@ -66,17 +60,21 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
     </>);
   }, [owner, raised, disease, level, own, about, rare, year, show, hide]);
 
-  const [, , twelve, twelveBefore, deaths] = outlook.tally, skill = skillOf(disease, scores);
+  // With a place chosen, everything is about it.
+  const weekly = useWeekly(disease, level, rare || !picked ? null : picked.id), course = weekly.answer ?? weekly.last, seen = useMemo(() => (picked && !rare && course ? { ...outlook, state: course } : outlook), [picked, rare, course, outlook]);
+  const measure = (p: Place) => (own && forecast ? (p.chance ?? -1) : rateOf(p)), position = picked && places.filter((p) => measure(p) > measure(picked)).length + 1;
+  const [, , twelve, twelveBefore, deaths] = picked?.tally ?? outlook.tally, skill = skillOf(disease, scores);
   // What came of chances like this one in the test. Too few examples say nothing.
   const tested = disease === "dengue" ? scores.dengue[level].bands : scores.others[disease].bands, said = chosen.chance === null ? undefined : tested.find((b) => b.examples >= 100 && chosen.chance! >= b.from && chosen.chance! < b.to);
   const placed = alerts.filter((a) => a.place), counted = (g: Grade) => placed.filter((a) => a.grade === g).length;
   return (
     <div className="situation">
       <dl className="facts">
-        <Fact wide label={`Maior chance de ${about.event}`} value={forecast ? <><Num>{percent(top.chance ?? 0)}</Num><Gauge part={onScale(top.chance ?? 0)} steps={50} heat /></> : "–"}>{!forecast ? "Arquivo federal atrasado" : own ? titleOf(top, disease, level) : top.within}</Fact>
-        <Fact label="Em alerta" disc={String(placed.length)}>{placed.length ? <span className="grades">{GRADES.filter(counted).map((g) => <span key={g}><Mark grade={g} />{counted(g)}</span>)}</span> : "Nenhum lugar"}</Fact>
+        <Fact wide label={picked ? `Chance de ${about.event}${own ? "" : " na região"}` : `Maior chance de ${about.event}`} value={forecast ? <><Num>{percent((picked ?? top).chance ?? 0)}</Num><Gauge part={onScale((picked ?? top).chance ?? 0)} steps={50} heat /></> : "–"}>{!forecast ? "Arquivo federal atrasado" : own ? titleOf(picked ?? top, disease, level) : (picked ?? top).within}</Fact>
+        {picked ? <Fact label="Posição no estado" disc={String(position)}>{measure(picked) > 0 ? `de ${count(places.length)}, ${own && forecast ? "pela chance" : "por 100 mil hab."}` : "Sem casos, como outros"}</Fact> : <Fact label="Em alerta" disc={String(placed.length)}>{placed.length ? <span className="grades">{GRADES.filter(counted).map((g) => <span key={g}><Mark grade={g} />{counted(g)}</span>)}</span> : "Nenhum lugar"}</Fact>}
+        {picked && rare ? <><Fact label={`Casos em ${year}`} value={count(picked.years?.[year] ?? 0)}>{count(picked.years?.[year - 1] ?? 0)} em {year - 1}</Fact><Fact label="Desde o começo" value={count(Object.values(picked.years ?? {}).reduce((a, b) => a + b, 0))}>Casos na macrorregião</Fact></> : <>
         <Fact label="Casos em 12 meses" value={count(twelve)}><Move now={twelve} before={twelveBefore} /> que nos 12 antes</Fact>
-        <Fact label="Mortes em 12 meses" value={count(deaths)}>Nos registros federais</Fact>
+        <Fact label="Mortes em 12 meses" value={count(deaths)}>Nos registros federais</Fact></>}
         <Fact label="Confiança da previsão" value={<Confidence name={skill.name} />}>{Math.round(skill.gain * 100)}% melhor que a média</Fact>
       </dl>
       <section className="stage map-panel" aria-label="Mapa">
@@ -107,8 +105,8 @@ export function Situation({ data, scores, focus, onFocus, onChoose }: { data: Sn
       {rare ? <Panel title="Macrorregiões" className="ranking" note="Casos confirmados por ano"><Macros places={places} grades={grades} year={year} selected={picked?.id} onSelect={onChoose} /></Panel>
         : <Ranking key={`${disease}${level}`} title={level === "region" ? "Regiões de saúde" : "Municípios"} note={`Casos de ${four.replace(" – ", " a ")}`} places={places} grades={grades} lent={!own} selected={picked?.id ?? null} onSelect={onChoose} />}
       <Detail key={rare ? "state" : "place"} lead={picked ? undefined : alerts.some((a) => a.place?.id === chosen.id && a.level === level) ? "Alerta mais grave" : "Maior chance"} onClear={() => onChoose(null)} disease={disease} level={level} place={chosen} outlook={outlook} alert={alerts.find((a) => a.place && a.level === level && a.place.id === chosen.id)} onMonths={() => onFocus({ view: "historico", place: chosen.id })} />
-      <Panel title={about.season === 10 ? "Temporada contra temporada" : "Ano contra ano"} className="seasons" note={about.season === 10 ? "Branco é esta, cinza é a passada" : "Branco é este ano, cinza é o passado"}>
-        <YearClock outlook={outlook} start={about.season} log={about.log} name={about.name} />
+      <Panel title={about.season === 10 ? "Temporada contra temporada" : "Ano contra ano"} className="seasons" note={`${picked ? (rare ? "Estado inteiro. " : `${titleOf(picked, disease, level)}. `) : ""}${about.season === 10 ? "Branco é esta, cinza é a passada" : "Branco é este ano, cinza é o passado"}`}>
+        <YearClock outlook={seen} start={about.season} log={about.log} name={about.name} />
       </Panel>
       <Panel title="Quanto a previsão acerta" className="trust" note="Precisão no teste, de 0 a 1">
         <ScoreLine {...precisionsOf(disease, scores)} />

@@ -1,22 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { addDays, addWeeks, count, decimal, epiWeek, longDate, monthName, per100k, percent, span, weeksBetween } from "@/lib/format";
-import { board, column, whole } from "@/lib/led";
+import { regionOf, type Local } from "@/lib/local";
 import { lede } from "@/lib/lede";
 import { LONG, monthsOf } from "@/lib/months";
 import { DISEASES } from "@/lib/places";
 import { DISEASE, GRADE, heat, onScale, OVER, RISK, TONES, VIRUS } from "@/lib/scales";
+import { smooth } from "@/lib/smooth";
 import { alertsOf, placesOf, skillOf, type Alert, type AllScores, type Grade, type Place } from "@/lib/situation";
-import type { Disease, Level, Outlook, Snapshot, Virus } from "@/lib/types";
+import type { Course, Disease, Outlook, PlaceCourses, Snapshot, Virus } from "@/lib/types";
 import { Mark, Tallies } from "./Alerts";
 import { Confidence, Fact, Gauge, HeatRuler, Move, Ruler } from "./brand";
-import { dates, Lights, useGlide } from "./charts";
+import { dates, useGlide } from "./charts";
 import { Num } from "./Glyph";
 import { Scroll } from "./Scroll";
 import { StateMap } from "./StateMap";
 import { finder, match, Search } from "./Table";
-import { Panel, Segmented, TipRows, useSize, useTip } from "./ui";
+import { Panel, Segmented, TipRows, useSize, useTip, type TipRow } from "./ui";
 
 const START = "2018-12-30", SHORT: Record<Disease, string> = { dengue: "Den", covid: "Cov", mpox: "Mpx", influenza: "Inf", rsv: "VSR", chikungunya: "Chk", zika: "Zik" };
 const GRADES: Grade[] = ["critical", "serious", "warning"], worstOf = (alerts: (Alert | undefined)[]) => GRADES.find((g) => alerts.some((a) => a?.grade === g));
@@ -34,28 +35,27 @@ function seasonOf(outlook: Outlook, since = 0): { parts: number[]; peak: number;
   return { parts, peak, years: years.length, clear: near / years.length >= 0.6 && years.length >= 3 };
 }
 
-type Row = { d: Disease; outlook: Outlook; alerts: Alert[]; way: number; season: ReturnType<typeof seasonOf>; top: { name: string; chance: number } | null; skill: ReturnType<typeof skillOf> };
+type Row = { d: Disease; outlook: Outlook; alerts: Alert[]; way: number; season: ReturnType<typeof seasonOf>; top: { name: string; chance: number } | null; skill: ReturnType<typeof skillOf>; /** Mpox in a place, which is only counted by year. */ years?: Record<number, number> };
+const EMPTY: Course = { first: START, cases: [], deaths: [] };
 
-/** The seven diseases side by side: how each one is going, when it usually comes, and which regions have more than one to worry about. */
-export function General({ data, scores, alerts, onOpen }: { data: Snapshot; scores: AllScores; alerts: Alert[]; onOpen: (disease: Disease, level?: Level, place?: number) => void }) {
-  const [place, setPlace] = useState<number | null>(null), choose = useCallback((id: number | null) => setPlace((old) => (old === id ? null : id)), [setPlace]);
-  const regions = useMemo(() => regionsOf(data, scores), [data, scores]);
+/** The seven diseases side by side: how each one is going, when it usually comes, and which regions have more than one to worry about. With a place chosen, all of it is about that place. */
+export function General({ data, scores, alerts: all, place, locals, local, onChoose, onOpen }: {
+  data: Snapshot; scores: AllScores; alerts: Alert[]; place: number | null; locals: Local[] | null; local: { answer?: PlaceCourses; last?: PlaceCourses }; onChoose: (id: number | null) => void; onOpen: (disease: Disease, place?: number) => void;
+}) {
+  const regions = useMemo(() => regionsOf(data, scores), [data, scores]), answer = locals ? (local.answer ?? local.last) : undefined, region = place === null ? null : regionOf(data, place);
   const rows = useMemo<Row[]>(() => DISEASES.map((d) => {
-    const outlook = data.diseases[d], mine = alerts.filter((a) => a.disease === d), places = placesOf(data, d, "region", scores), best = places.reduce((a, b) => ((b.chance ?? -1) > (a.chance ?? -1) ? b : a));
-    return { d, outlook, alerts: mine, way: lede(d, outlook.tally, mine).way, season: seasonOf(outlook, DISEASE[d].usual), top: best.chance === null ? null : { name: best.name, chance: best.chance }, skill: skillOf(d, scores) };
-  }), [data, scores, alerts]);
+    const whole = data.diseases[d], own = locals?.find((l) => l.d === d), rare = d === "mpox", alerts = own?.alerts ?? all.filter((a) => a.disease === d), skill = skillOf(d, scores);
+    if (own) {
+      const outlook = { ...whole, tally: own.place.tally, state: answer?.courses[d] ?? EMPTY }, chance = own.place.chance;
+      return { d, outlook, alerts, way: rare ? 0 : lede(d, outlook.tally, alerts).way, season: rare ? null : seasonOf(outlook, DISEASE[d].usual), top: chance === null ? null : { name: DISEASE[d].event, chance }, skill, years: rare ? own.place.years : undefined };
+    }
+    const best = placesOf(data, d, "region", scores).reduce((a, b) => ((b.chance ?? -1) > (a.chance ?? -1) ? b : a));
+    return { d, outlook: whole, alerts, way: lede(d, whole.tally, alerts).way, season: seasonOf(whole, DISEASE[d].usual), top: best.chance === null ? null : { name: best.name, chance: best.chance }, skill };
+  }), [data, scores, all, locals, answer]), alerts = rows.flatMap((r) => r.alerts);
   const month = Number(addDays(data.lastWeek, 6).slice(5, 7)) - 1, up = rows.filter((r) => r.way > 0), deaths = [...rows].sort((a, b) => b.outlook.tally[4] - a.outlook.tally[4]);
   // Of the counts that are large enough for a percentage to mean something.
   const fastest = rows.filter((r) => r.outlook.tally[0] >= 10 && r.outlook.tally[0] > r.outlook.tally[1]).sort((a, b) => b.outlook.tally[0] / (b.outlook.tally[1] || 0.5) - a.outlook.tally[0] / (a.outlook.tally[1] || 0.5))[0];
   const ahead = rows.filter((r) => r.season?.clear).map((r) => ({ d: r.d, peak: r.season!.peak, wait: (r.season!.peak - month + 12) % 12 || 12 })).sort((a, b) => a.wait - b.wait), next = ahead.filter((a) => a.wait === ahead[0]?.wait);
-  // As on the other screens, a click on the empty parts clears the choice, and so does Escape.
-  useEffect(() => {
-    if (place === null) return;
-    const away = (e: MouseEvent) => { if (!(e.target as Element).closest(".panel, .map, button, a, input, label, .sheet")) setPlace(null); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setPlace(null); };
-    document.addEventListener("click", away); document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("click", away); document.removeEventListener("keydown", key); };
-  }, [place, setPlace]);
   return (
     <div className="general">
       <dl className="facts">
@@ -63,40 +63,46 @@ export function General({ data, scores, alerts, onOpen }: { data: Snapshot; scor
         <Fact label="Alertas" disc={String(alerts.length)}><Tallies alerts={alerts} /></Fact>
         <Fact label="Maior alta em 4 semanas" value={<span className="word">{fastest ? DISEASE[fastest.d].name : "Nenhuma"}</span>}>{fastest && <><Move now={fastest.outlook.tally[0]} before={fastest.outlook.tally[1]} /> {count(fastest.outlook.tally[1])} → {count(fastest.outlook.tally[0])}</>}</Fact>
         <Fact label="Próxima época de pico" value={<span className="word">{next.length ? LONG[next[0].peak] : "–"}</span>}>{next.length ? list(next.map((n) => DISEASE[n.d].name)) : "Faltam anos para comparar"}</Fact>
-        <Fact label="Mortes em 12 meses" value={count(total(rows.map((r) => r.outlook.tally[4])))}>{DISEASE[deaths[0].d].name}: {count(deaths[0].outlook.tally[4])}</Fact>
+        <Fact label="Mortes em 12 meses" value={count(total(rows.map((r) => r.outlook.tally[4])))}>{deaths[0].outlook.tally[4] ? `${DISEASE[deaths[0].d].name}: ${count(deaths[0].outlook.tally[4])}` : "Nenhuma nos registros"}</Fact>
       </dl>
-      <Together regions={regions} place={place} onChoose={choose} />
+      <Together regions={regions} place={region} onChoose={onChoose} />
       <Compare rows={rows} lastWeek={data.lastWeek} onOpen={onOpen} />
       <Seasons rows={rows} month={month} onOpen={onOpen} />
-      <Wards data={data} onOpen={onOpen} />
-      <Regions regions={regions} place={place} onChoose={choose} onOpen={onOpen} />
+      <Wards data={data} own={locals ? (answer?.wards ?? null) : undefined} onOpen={onOpen} />
+      <Regions regions={regions} place={region} onChoose={onChoose} onOpen={onOpen} />
     </div>
   );
 }
 
 /** One row for each disease, all over the same weeks. The sizes are too far apart for one scale, so each row has its own and says its peak. */
 function Compare({ rows, lastWeek, onOpen }: { rows: Row[]; lastWeek: string; onOpen: (disease: Disease) => void }) {
-  const [weeks, setWeeks] = useState<"52" | "156" | "9999">("156"), [over, setOver] = useState<number | null>(null), { show, hide, tip } = useTip();
+  const year = Number(lastWeek.slice(0, 4)), [weeks, setWeeks] = useState<"52" | "156" | "9999">("156"), [over, setOver] = useState<number | null>(null), { show, hide, tip } = useTip();
   const all = weeksBetween(START, lastWeek) + 1, length = Math.min(all, Number(weeks)), first = addWeeks(START, all - length);
   const runs = useMemo(() => rows.map(({ outlook: { state, lastComplete } }) => { const from = weeksBetween(state.first, first); return { values: Array.from({ length }, (_, i) => state.cases[from + i] ?? 0), open: weeksBetween(first, lastComplete) }; }), [rows, first, length]);
   const point = (e: React.PointerEvent<SVGElement>) => {
-    const box = e.currentTarget.getBoundingClientRect(), i = Math.max(0, Math.min(length - 1, Math.floor(((e.clientX - box.left) / box.width) * length))), week = addWeeks(first, i);
-    setOver(i); show(e, <TipRows title={`Semana ${epiWeek(week).week}, ${longDate(week)}`} rows={rows.map((r, n) => [DISEASE[r.d].name, i > runs[n].open ? "incompleta" : count(runs[n].values[i])])} even />);
+    const box = e.currentTarget.getBoundingClientRect(), i = Math.max(0, Math.min(length - 1, Math.round(((e.clientX - box.left) / box.width) * (length - 1)))), week = addWeeks(first, i);
+    setOver(i); show(e, <TipRows title={`Semana ${epiWeek(week).week}, ${longDate(week)}`} rows={rows.flatMap((r, n): TipRow[] => (r.years ? [] : [[DISEASE[r.d].name, i > runs[n].open ? "incompleta" : count(runs[n].values[i])]]))} even />);
   };
   return (
     <Panel title="As sete, semana a semana" className="compare" note="Cada linha tem a própria escala: compare quando sobe, e não o tamanho" tools={<Segmented label="Período" value={weeks} options={[["52", "1 ano"], ["156", "3 anos"], ["9999", "Desde 2019"]]} onChange={setWeeks} />}>
       <div className="seven" onPointerLeave={() => { hide(); setOver(null); }}>
-        <p className="heads" aria-hidden><span>Doença</span><span>4 semanas</span><span /><span>12 meses</span><span>Maior chance</span><span>Confiança</span></p>
+        <p className="heads" aria-hidden><span>Doença</span><span>4 semanas</span><span /><span>12 meses</span><span>{rows[0].top?.name === DISEASE[rows[0].d].event ? "Chance" : "Maior chance"}</span><span>Confiança</span></p>
         <ul>
-          {rows.map(({ d, outlook: { tally }, alerts, top, skill }, n) => {
+          {rows.map(({ d, outlook: { tally }, alerts, way, top, skill, years }, n) => {
             const worst = worstOf(alerts);
             return (
               <li key={d}>
                 <button type="button" onClick={() => onOpen(d)} aria-label={`Abrir ${DISEASE[d].name}`}>
-                  <span className="who">{worst ? <Mark grade={worst} size={11} /> : <i />}<b>{DISEASE[d].name}</b><small>{DISEASE[d].counts === "Internações e casos graves" ? "Casos graves" : DISEASE[d].counts}</small></span>
-                  <span className="figure"><Num>{count(tally[0])}</Num><Move now={tally[0]} before={tally[1]} /></span>
-                  <Strip values={runs[n].values} open={runs[n].open} over={over} onPoint={point} />
-                  <span className="figure"><b>{count(tally[2])}</b><Move now={tally[2]} before={tally[3]} /></span>
+                  <span className="sick">{worst ? <Mark grade={worst} size={11} /> : <i />}<b>{DISEASE[d].name}</b><small>{DISEASE[d].counts === "Internações e casos graves" ? "Casos graves" : DISEASE[d].counts}</small></span>
+                  {years ? <>
+                    <span className="figure"><Num>{count(years[year] ?? 0)}</Num><small>em {year}</small></span>
+                    <span className="by-year">{Array.from({ length: year - 2021 }, (_, i) => 2022 + i).map((y) => <span key={y}><b>{count(years[y] ?? 0)}</b>{y}</span>)}<small>Num lugar, só por ano e macrorregião</small></span>
+                    <span className="figure"><b>{count(total(Object.values(years)))}</b><small>desde 2022</small></span>
+                  </> : <>
+                    <span className="figure"><Num>{count(tally[0])}</Num><Move now={tally[0]} before={tally[1]} /></span>
+                    <Strip values={runs[n].values} open={runs[n].open} over={over} up={way > 0} onPoint={point} />
+                    <span className="figure"><b>{count(tally[2])}</b><Move now={tally[2]} before={tally[3]} /></span>
+                  </>}
                   <span className="figure"><b>{top ? percent(top.chance) : "–"}</b><small>{top ? top.name : "Arquivo atrasado"}</small></span>
                   <Confidence name={skill.name} />
                 </button>
@@ -111,26 +117,29 @@ function Compare({ rows, lastWeek, onOpen }: { rows: Row[]; lastWeek: string; on
   );
 }
 
-function Strip({ values, open, over, onPoint }: { values: number[]; /** The last complete week. */ open: number; over: number | null; onPoint: (e: React.PointerEvent<SVGElement>) => void }) {
-  const [box, { width, height, unit }] = useSize<HTMLSpanElement>();
+/** One thin line for a disease. Its last four whole weeks are bright, and red when they rise. What comes after them is still filling up. */
+function Strip({ values, open, over, up, onPoint }: { values: number[]; /** The last complete week. */ open: number; over: number | null; up: boolean; onPoint: (e: React.PointerEvent<SVGElement>) => void }) {
+  const [box, { width, height, unit }] = useSize<HTMLSpanElement>(), id = useId();
+  const most = Math.max(...values), top = most > 0 ? values.indexOf(most) : -1, goal = useMemo(() => { const peak = Math.max(...values, 1); return values.map((n) => n / peak); }, [values]), now = useGlide(goal);
   const plot = useMemo(() => {
-    if (width < 60 || height < 24) return null;
-    const group = Math.max(1, Math.ceil((3 * unit * values.length) / width)), columns = Math.ceil(values.length / group), step = width / columns, goal = Array.from({ length: columns }, (_, c) => total(values.slice(Math.max(0, values.length - (columns - c) * group), values.length - (columns - c - 1) * group)));
-    const base = whole(height), most = Math.max(...goal, 1), panel = board(most, base, base - 12 * unit, 4.4 * unit);
-    return { group, columns, step, goal, most, panel, ...column(step, panel), xs: goal.map((_, c) => whole(c * step)), last: goal.map((_, c) => values.length - (columns - c - 1) * group - 1) };
-  }, [values, width, height, unit]);
-  const now = useGlide(plot && plot.goal), top = plot ? plot.goal.indexOf(plot.most) : -1;
-  const layers = useMemo(() => {
-    if (!plot || !now) return [];
-    const tone = (last: number) => (last > open ? "open" : last > open - 4 ? "lit" : "old");
-    return ["old", "lit", "open"].map((name) => ({ name, bars: now.flatMap((n, c) => (tone(plot.last[c]) === name ? [{ x: plot.xs[c], from: 0, to: plot.panel.lit(n) }] : [])) }));
-  }, [plot, now, open]);
+    if (width < 60 || height < 24 || !now || now.length < 2) return null;
+    const base = height - 4 * unit, tall = base - 15 * unit, x = (i: number) => 3 * unit + (i / (now.length - 1)) * (width - 6 * unit), points = now.map((n, i): [number, number] => [x(i), base - n * tall]), line = smooth(points);
+    return { x, base, points, line, under: `${line}L${x(now.length - 1)} ${base}L${x(0)} ${base}z` };
+  }, [now, width, height, unit]);
+  const end = Math.min(open, values.length - 1), dot = 5 * unit, cut = plot ? [0, plot.x(Math.max(0, end - 4)), plot.x(end), width] : [];
   return (
-    <span ref={box} className="chart strip">
+    <span ref={box} className={`chart strip ${up ? "rises" : ""}`}>
       {plot && (
         <svg width={width} height={height} aria-hidden onPointerMove={onPoint}>
-          <Lights {...plot} layers={layers} over={over === null ? null : Math.floor((over + plot.columns * plot.group - values.length) / plot.group)} />
-          {top >= 0 && <text className="peak" x={Math.max(14 * unit, Math.min(width - 16 * unit, plot.xs[top] + plot.wide / 2))} y={plot.panel.base - plot.panel.lit(plot.most) * plot.panel.pitch - 3 * unit} textAnchor="middle">{count(Math.max(...values.slice(-plot.goal.length * plot.group)))}</text>}
+          <defs>
+            <pattern id={`${id}grain`} width={dot} height={dot} patternUnits="userSpaceOnUse"><circle cx={dot / 2} cy={dot / 2} r={0.75 * unit} fill="#fff" /></pattern>
+            {[0, 1, 2].map((n) => <clipPath key={n} id={`${id}${n}`}><rect x={cut[n]} y={-10} width={Math.max(0, cut[n + 1] - cut[n])} height={height + 20} /></clipPath>)}
+          </defs>
+          <path className="grain" d={plot.under} fill={`url(#${id}grain)`} /><path className="base" d={`M${plot.x(0)} ${plot.base}H${plot.x(values.length - 1)}`} />
+          {["old", "lit", "open"].map((name, n) => <path key={name} className={`trace ${name}`} d={plot.line} clipPath={`url(#${id}${n})`} strokeWidth={(n === 1 ? 2.2 : 1.6) * unit} />)}
+          {top >= 0 && <text className="peak" x={Math.max(16 * unit, Math.min(width - 16 * unit, plot.x(top)))} y={plot.base - (plot.base - 15 * unit) - 5 * unit} textAnchor="middle">{count(most)}</text>}
+          <circle className="end" cx={plot.x(end)} cy={plot.points[end][1]} r={3 * unit} />
+          {over !== null && plot.points[over] && <><path className="aim" d={`M${plot.x(over)} 0V${height}`} /><circle className="chosen" cx={plot.x(over)} cy={plot.points[over][1]} r={3.2 * unit} /></>}
           <rect className="hit" width={width} height={height} />
         </svg>
       )}
@@ -155,7 +164,7 @@ function Seasons({ rows, month, onOpen }: { rows: Row[]; month: number; onOpen: 
           <div key={d} className="line">
             <button type="button" onClick={() => onOpen(d)}>{DISEASE[d].name}</button>
             {Array.from({ length: 12 }, (_, m) => <i key={m} className={m === month ? "now" : ""} style={season ? tone(season.parts[m] / season.parts[season.peak]) : undefined} onPointerMove={(e) => season && show(e, <><TipRows title={`${DISEASE[d].name} em ${LONG[m]}`} rows={[["dos casos do ano", `${Math.round(season.parts[m] * 100)}%`]]} /><p>Média de {season.years} anos completos</p></>)} />)}
-            <b>{season?.clear ? monthName(season.peak) : "varia"}</b>
+            <b>{!season ? "–" : season.clear ? monthName(season.peak) : "varia"}</b>
           </div>
         ))}
       </div>
@@ -165,12 +174,13 @@ function Seasons({ rows, month, onOpen }: { rows: Row[]; month: number; onOpen: 
 }
 
 /** What took people to hospital with severe breathing trouble, and what nobody could name, which no other screen shows. */
-function Wards({ data, onOpen }: { data: Snapshot; onOpen: (disease: Disease) => void }) {
+function Wards({ data, own, onOpen }: { data: Snapshot; /** Of the chosen place, or nothing while it is on its way. */ own?: PlaceCourses["wards"] | null; onOpen: (disease: Disease) => void }) {
   const r = data.respiratory, last = weeksBetween(r.first, r.lastComplete), recent = (v: number[], ago = 0) => total(v.slice(last - 3 - ago, last + 1 - ago));
-  const viruses = (Object.keys(VIRUS) as Virus[]).map((v) => ({ v, now: recent(r.byVirus[v]), before: recent(r.byVirus[v], 4) })).sort((a, b) => b.now - a.now), all = total(viruses.map((v) => v.now)), before = total(viruses.map((v) => v.before));
+  const [intensive, deaths] = own === undefined ? [recent(r.intensive), recent(r.deaths)] : [own?.intensive ?? 0, own?.deaths ?? 0];
+  const viruses = (Object.keys(VIRUS) as Virus[]).map((v) => ({ v, now: own === undefined ? recent(r.byVirus[v]) : (own?.byVirus[v][0] ?? 0), before: own === undefined ? recent(r.byVirus[v], 4) : (own?.byVirus[v][1] ?? 0) })).sort((a, b) => b.now - a.now), all = total(viruses.map((v) => v.now)), before = total(viruses.map((v) => v.before));
   return (
     <Panel title="Nos hospitais, por vírus" className="wards" note={`Casos respiratórios graves, ${span(addWeeks(r.lastComplete, -3), 4)}`}>
-      <dl><div><dt>Casos</dt><dd><Num>{count(all)}</Num><Move now={all} before={before} /></dd></div><div><dt>Em UTI</dt><dd><Num>{count(recent(r.intensive))}</Num></dd></div><div><dt>Mortes</dt><dd><Num>{count(recent(r.deaths))}</Num></dd></div></dl>
+      <dl><div><dt>Casos</dt><dd><Num>{count(all)}</Num><Move now={all} before={before} /></dd></div><div><dt>Em UTI</dt><dd><Num>{count(intensive)}</Num></dd></div><div><dt>Mortes</dt><dd><Num>{count(deaths)}</Num></dd></div></dl>
       <ul>
         {viruses.map(({ v, now, before }) => {
           const body = <><span>{VIRUS[v].name}</span><Gauge part={all ? now / all : 0} steps={40} /><b>{all ? Math.round((now / all) * 100) : 0}%</b><Move now={now} before={before} /></>;
@@ -237,7 +247,7 @@ function Together({ regions, place, onChoose }: { regions: Region[]; place: numb
 }
 
 /** Every region as seven columns of lights, one for each disease. They grow with the chance, along the scale of the map. */
-function Regions({ regions, place, onChoose, onOpen }: { regions: Region[]; place: number | null; onChoose: (id: number | null) => void; onOpen: (disease: Disease, level: Level, place: number) => void }) {
+function Regions({ regions, place, onChoose, onOpen }: { regions: Region[]; place: number | null; onChoose: (id: number | null) => void; onOpen: (disease: Disease, place: number) => void }) {
   const [query, setQuery] = useState(""), { show, hide, tip } = useTip();
   // The one chosen on the map comes to the top.
   const named = finder(query), shown = regions.filter((r) => match(r, query)).sort((a, b) => Number(b.id === place) - Number(a.id === place) || named(b) - named(a));
@@ -255,7 +265,7 @@ function Regions({ regions, place, onChoose, onOpen }: { regions: Region[]; plac
                   {r.cells.map(({ d, place: p, alert }) => {
                     const chance = p.chance ?? 0;
                     return (
-                      <button key={d} type="button" aria-label={`${DISEASE[d].name} em ${r.name}: ${p.chance === null ? "sem previsão" : percent(chance)}`} onClick={() => onOpen(d, "region", p.id)}
+                      <button key={d} type="button" aria-label={`${DISEASE[d].name} em ${r.name}: ${p.chance === null ? "sem previsão" : percent(chance)}`} onClick={() => onOpen(d, p.id)}
                         onPointerEnter={(e) => show(e, <><TipRows title={d === "mpox" ? `Mpox, macrorregião ${p.name}` : `${DISEASE[d].name}, ${r.name}`} rows={[[`chance de ${DISEASE[d].event}`, p.chance === null ? "–" : percent(chance)], ...(d === "mpox" ? [] : [["Casos em 4 semanas", count(p.tally[0])], ["Por 100 mil", decimal(per100k(p.tally[0], p.people))]] as [string, string][])]} />{alert && <p className="reason"><Mark grade={alert.grade} size={13} />{alert.reason}</p>}</>)}>
                         <i className="lamp" style={{ "--part": `${Math.max(1, Math.round(onScale(chance) * 10)) * 10}%`, "--lit": alert ? GRADE[alert.grade].color : undefined } as React.CSSProperties} />{SHORT[d]}
                       </button>

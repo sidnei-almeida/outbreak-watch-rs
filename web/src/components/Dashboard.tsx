@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, epiWeek, longDate } from "@/lib/format";
-import { lede } from "@/lib/lede";
+import { lede, ledeOf } from "@/lib/lede";
+import { groundOf, levelOf, localsOf } from "@/lib/local";
 import { DISEASE } from "@/lib/scales";
 import { allAlerts, alertsOf, type Alert, type AllScores } from "@/lib/situation";
 import type { Disease, Level, Snapshot } from "@/lib/types";
+import { usePlace } from "@/lib/useAsked";
 import { AlertCenter, DiseaseList } from "./Alerts";
 import { Arrow, Gauge, Logo } from "./brand";
 import { General } from "./General";
@@ -24,23 +26,37 @@ export type Focus = { view: View; disease: Disease; level: Level; /** Nothing un
 export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores }) {
   const [focus, setFocus] = useState<Focus>({ view: "situacao", disease: "dengue", level: "municipality", place: null });
   const { view, disease } = focus, week = epiWeek(data.lastWeek), general = view === "geral" || view === "metodo";
-  const change = useCallback((next: Partial<Focus>) => setFocus((old) => ({ ...old, ...next })), []);
+  // The chosen place goes along to every screen and every disease, and its level goes with it.
+  const move = useCallback((next: (old: Focus) => Partial<Focus>) => setFocus((old) => { const now = { ...old, ...next(old) }, place = now.place === null ? null : groundOf(data, now.place); return { ...now, place, level: place === null ? now.level : levelOf(place) }; }), [data]);
+  const change = useCallback((next: Partial<Focus>) => move(() => next), [move]);
   // The same place again, or nothing, clears the choice.
-  const choose = useCallback((id: number | null) => setFocus((old) => ({ ...old, place: old.place === id ? null : id })), []);
+  const choose = useCallback((id: number | null) => move((old) => ({ place: id !== null && old.place === groundOf(data, id) ? null : id })), [move, data]);
+  // A click on the empty parts of the screen clears the choice, and so does Escape.
+  const chosen = focus.place !== null;
+  useEffect(() => {
+    if (!chosen) return;
+    const away = (e: MouseEvent) => { if (!(e.target as Element).closest(".panel, .map, button, a, input, label, .sheet")) choose(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") choose(null); };
+    document.addEventListener("click", away); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("click", away); document.removeEventListener("keydown", key); };
+  }, [chosen, choose]);
   const alerts = useMemo(() => allAlerts(data, scores), [data, scores]);
   // Dengue is known by municipality and the others by region, so each one opens on the map that its forecast is for.
-  const pick = useCallback((d: Disease) => setFocus((old) => ({ view: old.view === "geral" || old.view === "metodo" ? "situacao" : old.view, ...(old.disease === d ? { disease: d, level: old.level, place: old.place } : { disease: d, level: d === "dengue" ? "municipality" : "region", place: null }) })), []);
-  const go = useCallback((a: Alert) => setFocus({ view: "situacao", disease: a.disease, level: a.level, place: a.place?.id ?? null }), []);
-  const open = useCallback((d: Disease, level?: Level, place?: number) => setFocus({ view: "situacao", disease: d, level: level ?? (d === "dengue" ? "municipality" : "region"), place: place ?? null }), []);
-  const line = useMemo(() => lede(disease, data.diseases[disease].tally, alertsOf(data, disease, "municipality", scores)), [data, disease, scores]);
+  const pick = useCallback((d: Disease) => move((old) => ({ view: old.view === "geral" || old.view === "metodo" ? "situacao" : old.view, disease: d, level: old.disease === d ? old.level : d === "dengue" ? "municipality" : "region" })), [move]);
+  const go = useCallback((a: Alert) => move(() => ({ view: "situacao", disease: a.disease, level: a.level, place: a.place?.id ?? null })), [move]);
+  const open = useCallback((d: Disease, place?: number) => move((old) => ({ view: "situacao", disease: d, level: d === "dengue" ? "municipality" : "region", place: place ?? old.place })), [move]);
+  const locals = useMemo(() => (focus.place === null ? null : localsOf(data, scores, focus.place)), [data, scores, focus.place]), local = usePlace(focus.level, focus.place);
+  const here = focus.place === null ? undefined : (focus.level === "region" ? data.regions : data.municipalities).find((p) => p.id === focus.place);
+  const chip = here && <button type="button" className="here" aria-label={`Limpar o local, ${here.name}`} onClick={() => choose(null)}>{focus.level === "region" && <small>Região</small>}{here.name}<Icon name="close" size={1.4} /></button>;
+  const line = useMemo(() => (locals ? ledeOf(locals.find((l) => l.d === disease)!, epiWeek(data.diseases[disease].lastComplete).year) : lede(disease, data.diseases[disease].tally, alertsOf(data, disease, "municipality", scores))), [data, disease, scores, locals]);
   return (
     <div className="shell">
       <aside className="rail">
         <div className="brand"><Logo /><b>Outbreak<br />Watch</b><small>RS</small></div>
         <section>
           <nav className="more" aria-label="Comparação"><button type="button" aria-current={view === "geral" ? "page" : undefined} onClick={() => change({ view: "geral" })}><Icon name="pulse" />Geral</button></nav>
-          <h2><span>Doenças</span><span>4 semanas</span></h2>
-          <DiseaseList data={data} disease={general ? null : disease} alerts={alerts} onSelect={pick} />
+          <h2><span>{here ? "Doenças aqui" : "Doenças"}</span><span>4 semanas</span></h2>
+          <DiseaseList data={data} disease={general ? null : disease} alerts={alerts} locals={locals} courses={local.answer?.courses} onSelect={pick} />
         </section>
         <section>
           <h2>Mais</h2>
@@ -50,15 +66,15 @@ export function Dashboard({ data, scores }: { data: Snapshot; scores: AllScores 
       </aside>
       <main>
         <header className="top">
-          {general ? <div><h1>{view === "metodo" ? "Método" : "Geral"}</h1><p>{view === "metodo" ? "O que é contado, como cada previsão é feita e quanto ela acerta." : "As sete doenças lado a lado: como estão, quando costumam vir e onde preocupam mais."}</p></div>
-            : <div><h1>{DISEASE[disease].name}</h1><span className={`trend ${line.way > 0 ? "up" : ""}`}>{line.way !== 0 && <Arrow up={line.way > 0} />}{line.start}</span><p>{line.text} {line.places}</p></div>}
+          {general ? <div><h1>{view === "metodo" ? "Método" : "Geral"}</h1>{view === "geral" && chip}<p>{view === "metodo" ? "O que é contado, como cada previsão é feita e quanto ela acerta." : here ? "As sete doenças neste lugar: como estão, quando costumam vir e a chance de cada uma." : "As sete doenças lado a lado: como estão, quando costumam vir e onde preocupam mais."}</p></div>
+            : <div><h1>{DISEASE[disease].name}</h1>{chip}<span className={`trend ${line.way > 0 ? "up" : ""}`}>{line.way !== 0 && <Arrow up={line.way > 0} />}{line.start}</span><p>{line.text} {line.places}</p></div>}
           {!general && <nav className="views" aria-label="Telas">{VIEWS.map(([key, text, icon]) => <button key={key} type="button" aria-current={key === view ? "page" : undefined} onClick={() => change({ view: key })}><Icon name={icon} size={1.5} />{text}</button>)}</nav>}
           <AlertCenter alerts={alerts} onSelect={go} />
         </header>
         {view === "situacao" && <Situation data={data} scores={scores} focus={focus} onFocus={change} onChoose={choose} />}
         {view === "historico" && <History data={data} scores={scores} focus={focus} onFocus={change} />}
-        {view === "retrospectiva" && <Replay key={disease} data={data} scores={scores} disease={disease} />}
-        {view === "geral" && <General data={data} scores={scores} alerts={alerts} onOpen={open} />}
+        {view === "retrospectiva" && <Replay key={disease} data={data} scores={scores} disease={disease} place={focus.place} onChoose={choose} />}
+        {view === "geral" && <General data={data} scores={scores} alerts={alerts} place={focus.place} locals={locals} local={local} onChoose={choose} onOpen={open} />}
         {view === "metodo" && <Method scores={scores} data={data} />}
       </main>
     </div>

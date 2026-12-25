@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, addWeeks, count, epiWeek, longDate, percent, seasonOf, span } from "@/lib/format";
-import { DISEASE, heat, OVER } from "@/lib/scales";
+import { DISEASE, heat, onScale, OVER } from "@/lib/scales";
+import { levelOf, regionOf } from "@/lib/local";
 import type { AllScores } from "@/lib/situation";
 import type { Disease, Snapshot } from "@/lib/types";
 import { StateMap } from "./StateMap";
@@ -26,15 +27,16 @@ async function load(disease: Disease): Promise<Film> {
 }
 
 /** Every past forecast beside what happened. Dengue by municipality, the others by region. */
-export function Replay({ data, scores, disease }: { data: Snapshot; scores: AllScores; disease: Disease }) {
+type Chosen = { /** Its past forecasts are shown alone. */ place: number | null; onChoose: (id: number | null) => void };
+export function Replay({ data, scores, disease, ...chosen }: { data: Snapshot; scores: AllScores; disease: Disease } & Chosen) {
   const [film, setFilm] = useState<Film | "failed" | null>(films.get(disease) ?? null);
   useEffect(() => { let here = true; load(disease).then((f) => { if (here) setFilm(f); }, () => { if (here) setFilm("failed"); }); return () => { here = false; }; }, [disease]);
   if (film === "failed") return <p className="notice">Não consegui carregar a retrospectiva. Recarregue a página.</p>;
   if (!film) return <p className="notice">Carregando a retrospectiva</p>;
-  return <Screen film={film} data={data} scores={scores} disease={disease} />;
+  return <Screen film={film} data={data} scores={scores} disease={disease} {...chosen} />;
 }
 
-function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; scores: AllScores; disease: Disease }) {
+function Screen({ film, data, scores, disease, place: chosen, onChoose }: { film: Film; data: Snapshot; scores: AllScores; disease: Disease } & Chosen) {
   const dengue = disease === "dengue", level = dengue ? "municipality" : "region", { event } = DISEASE[disease], had = event === "caso novo" ? "Teve caso" : `Teve ${event}`, none = event === "caso novo" ? "Sem caso" : `Sem ${event}`;
   // The other diseases' files end three weeks before they can be read, so their forecasts start later.
   const gap = dengue ? 1 : 4, groupOf = useCallback((week: string) => (dengue ? seasonOf(week) : epiWeek(week).year), [dengue]);
@@ -43,7 +45,15 @@ function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; s
   const { show, hide, tip } = useTip();
   const names = useMemo(() => new Map((dengue ? data.municipalities : data.regions).map((p) => [p.id, disease === "mpox" ? `Macrorregião ${p.macroregion}` : dengue ? p.name : `Região de ${p.name}`])), [data, dengue, disease]);
   const place = useMemo(() => new Map(ids.map((id, i) => [id, i])), [ids]);
-  const perWeek = useMemo(() => weeks.map((_, w) => { let n = 0; for (let i = 0; i < size; i++) n += truth[w * size + i]; return n; }), [weeks, truth, size]);
+  // A chosen place stands for itself, for the region that holds it, or for the towns in it, as the forecast needs.
+  const mine = useMemo(() => {
+    if (chosen === null) return ids;
+    const region = regionOf(data, chosen);
+    if (dengue) return levelOf(chosen) === "municipality" ? [chosen] : data.municipalities.filter((p) => p.region === region).map((p) => p.id);
+    return disease === "mpox" ? data.regions.filter((r) => r.macroregion === data.regions.find((q) => q.id === region)!.macroregion).map((r) => r.id) : [region];
+  }, [chosen, ids, data, dengue, disease]), alone = chosen === null ? undefined : mine;
+  const perWeek = useMemo(() => weeks.map((_, w) => { let n = 0; for (const id of mine) n += truth[w * size + place.get(id)!]; return n; }), [weeks, truth, size, mine, place]);
+  const heights = useMemo(() => (mine.length === 1 ? weeks.map((_, w) => onScale(chance[w * size + place.get(mine[0])!] / 250)) : perWeek), [mine, weeks, chance, size, place, perWeek]);
   const seasons = useMemo(() => [...new Set(weeks.map(groupOf))], [weeks, groupOf]);
   // The largest peak is the best place to start.
   const [at, setAt] = useState(() => perWeek.indexOf(Math.max(...perWeek)));
@@ -63,21 +73,21 @@ function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; s
     show(e, <TipRows title={names.get(id)!} rows={[["Chance prevista", percent(said(id)), saidColor(id)], ["Nas 4 semanas seguintes", was(id) ? had : none, wasColor(id)]]} />);
   }, [names, said, was, saidColor, wasColor, show, hide, had, none]);
 
-  const flagged = ids.filter((id) => said(id) >= 0.2), hit = flagged.filter(was).length, happened = perWeek[at];
-  const top = Math.max(...perWeek), season = groupOf(weeks[at]);
+  const flagged = mine.filter((id) => said(id) >= 0.2), hit = flagged.filter(was).length, happened = perWeek[at];
+  const top = Math.max(...heights, 0.01), season = groupOf(weeks[at]);
   const methods = dengue ? scores.dengue.municipality.all.methods : scores.others[disease].methods, simple = Math.max(methods.calendar.precision, methods.current.precision);
   const precision = dengue ? scores.dengue.municipality.all.methods[scores.dengue.municipality.method].precision : scores.others[disease].methods.model.precision;
   return (
     <div className="replay">
       <Panel title="O que a previsão dizia" className="stage" note={`Com os dados disponíveis em ${longDate(addDays(weeks[at], 6))}`}>
-        <div className="map-box"><StateMap label="Chance prevista naquela semana" level={level} color={saidColor} onHover={hover} {...MAP} /></div>
+        <div className="map-box"><StateMap label="Chance prevista naquela semana" level={level} color={saidColor} selected={alone} onSelect={onChoose} onHover={hover} {...MAP} /></div>
         <footer><HeatRuler /></footer>
       </Panel>
       <Panel title="O que aconteceu" className="stage" note={`Entre ${span(addWeeks(weeks[at], gap), 4).replace(" – ", " e ")}`}>
-        <div className="map-box"><StateMap label={`Lugares: ${had.toLowerCase()}`} level={level} color={wasColor} onHover={hover} {...MAP} /></div>
+        <div className="map-box"><StateMap label={`Lugares: ${had.toLowerCase()}`} level={level} color={wasColor} selected={alone} onSelect={onChoose} onHover={hover} {...MAP} /></div>
         <footer><Ruler dots items={[{ color: QUIET, text: none }, { color: HAPPENED, text: had }]} /></footer>
       </Panel>
-      <Panel title="Linha do tempo" className="timeline" note={`${dengue ? "Municípios" : "Regiões"} com ${event}, semana a semana`}
+      <Panel title="Linha do tempo" className="timeline" note={mine.length === 1 ? `Altura é a chance prevista, vermelho é quando ${had.toLowerCase()}` : `${dengue ? "Municípios" : "Regiões"} com ${event}, semana a semana`}
         tools={<Segmented label="Temporada" value={String(season)} options={seasons.map((s) => [String(s), dengue ? `${s - 1}/${String(s).slice(2)}` : String(s)])} onChange={(s) => { setPlaying(false); const i = weeks.findIndex((w) => groupOf(w) === Number(s)); setAt(Math.min(weeks.length - 1, i + 20)); }} />}>
         <div className="player">
           <button type="button" className="play" aria-label={playing ? "Pausar" : "Reproduzir"} onClick={() => { if (!playing && at === weeks.length - 1) setAt(0); setPlaying(!playing); }}>
@@ -85,15 +95,20 @@ function Screen({ film, data, scores, disease }: { film: Film; data: Snapshot; s
           </button>
           <div className="reel">
             <svg viewBox={`0 0 ${weeks.length} 40`} preserveAspectRatio="none" aria-hidden>
-              {perWeek.map((n, i) => <rect key={i} x={i} width={0.7} y={40 - (n / top) * 40} height={(n / top) * 40} className={i === at ? "now" : groupOf(weeks[i]) === season ? "near" : ""} />)}
+              {heights.map((n, i) => <rect key={i} x={i} width={0.7} y={40 - (n / top) * 40} height={(n / top) * 40} className={i === at ? "now" : mine.length === 1 && perWeek[i] ? "hit" : groupOf(weeks[i]) === season ? "near" : ""} />)}
             </svg>
             <Slider label="Semana" text={longDate(weeks[at])} value={at} max={weeks.length - 1} onChange={(i) => { setPlaying(false); setAt(i); }} />
           </div>
           <dl className="tally">
             <div><dt>Semana de</dt><dd>{longDate(weeks[at])}</dd></div>
+            {mine.length === 1 ? <>
+              <div><dt>Chance prevista</dt><dd><Num>{percent(said(mine[0]))}</Num></dd></div>
+              <div><dt>Nas 4 semanas</dt><dd className={was(mine[0]) ? "hit" : ""}>{was(mine[0]) ? had : none}</dd></div>
+            </> : <>
             <div><dt>Avisados com 20% ou mais</dt><dd><Num>{count(flagged.length)}</Num></dd></div>
             <div><dt>Desses, {event === "caso novo" ? "tiveram caso" : `tiveram ${event}`}</dt><dd><Num>{count(hit)}</Num></dd></div>
             <div><dt>Sem esse aviso</dt><dd><Num>{count(happened - hit)}</Num></dd></div>
+            </>}
           </dl>
         </div>
         <p className="aside">{dengue ? "Cada temporada foi prevista por um modelo treinado só com as anteriores." : "Cada semana foi prevista por um modelo treinado só com o que se sabia até ali."} Precisão média de {decimalScore(precision)}, contra {decimalScore(simple)} da melhor regra simples.</p>

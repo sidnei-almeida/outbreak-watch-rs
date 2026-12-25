@@ -2,7 +2,7 @@ import "server-only";
 import { neon } from "@neondatabase/serverless";
 import { addWeeks, weeksBetween } from "./format";
 import { DISEASES } from "./places";
-import type { Course, Disease, Forecast, Level, Outlook, Snapshot, Tally, Virus } from "./types";
+import type { Course, Disease, Forecast, Level, Outlook, Snapshot, Tally, Virus, PlaceCourses } from "./types";
 
 const FIRST = "2015-01-04";
 const FIRST_RESPIRATORY = "2019-01-06";
@@ -28,6 +28,7 @@ function fill<T>(rows: T[], first: string, length: number, week: (row: T) => str
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 /** Weekly counts up to `last`, the last nearly complete week, and the few that are still filling up. */
+const known = (name: string): Virus => (VIRUSES.includes(name as Virus) ? (name as Virus) : "unspecified");
 function courseOf(rows: Record<string, unknown>[], disease: Disease, last: string): Course {
   const first = disease === "dengue" ? FIRST : FIRST_RESPIRATORY, length = weeksBetween(first, last) + 1 + (disease === "dengue" ? FILLING.dengue : FILLING.federal), week = (r: Record<string, unknown>) => r.week as string;
   return {
@@ -88,7 +89,6 @@ export async function readSnapshot(): Promise<Snapshot> {
   const lastBreath = breathing.reduce((a, r) => (r.week > a ? r.week : a), FIRST_RESPIRATORY) as string;
   const breaths = weeksBetween(FIRST_RESPIRATORY, lastBreath) + 1;
   const lastComplete = complete.covid;
-  const virusOf = (name: string): Virus => (VIRUSES.includes(name as Virus) ? (name as Virus) : "unspecified");
   const outlook = (disease: Disease): Outlook => {
     const last = complete[disease];
     const course: Course = courseOf([...weekly, ...mpoxWeekly].filter((r) => r.disease === disease), disease, last);
@@ -110,7 +110,7 @@ export async function readSnapshot(): Promise<Snapshot> {
     respiratory: {
       first: FIRST_RESPIRATORY, lastComplete,
       byVirus: Object.fromEntries(VIRUSES.map((virus) => [
-        virus, fill(breathing.filter((r) => virusOf(r.virus) === virus), FIRST_RESPIRATORY, breaths, (r) => r.week, (r) => r.cases),
+        virus, fill(breathing.filter((r) => known(r.virus) === virus), FIRST_RESPIRATORY, breaths, (r) => r.week, (r) => r.cases),
       ])) as Record<Virus, number[]>,
       deaths: fill(breathing, FIRST_RESPIRATORY, breaths, (r) => r.week, (r) => r.deaths),
       intensive: fill(breathing, FIRST_RESPIRATORY, breaths, (r) => r.week, (r) => r.intensive),
@@ -133,4 +133,21 @@ export async function readCourse(disease: Disease, level: Level, id: number): Pr
     sql`select week::text from complete_weeks where disease = ${disease}`,
   ], { readOnly: true });
   return courseOf(rows, disease, ends[0].week);
+}
+
+/** Every disease in one place. */
+export async function readPlace(level: Level, id: number): Promise<PlaceCourses> {
+  const [rows, breaths, ends] = await database().transaction((sql) => [
+    sql`select disease, week::text, sum(cases)::int as cases, sum(deaths)::int as deaths from disease_weekly join municipalities m on m.id = municipality
+        where week >= ${FIRST}::date and (case when ${level} = 'region' then m.region_id else m.id end) = ${id} group by disease, week`,
+    sql`select virus, week > c.last - 28 as recent, sum(cases)::int as cases, sum(deaths)::int as deaths, sum(intensive_care)::int as intensive
+        from respiratory_weekly join municipalities m on m.id = municipality cross join (select week as last from complete_weeks where disease = 'covid') c
+        where week <= c.last and week > c.last - 56 and (case when ${level} = 'region' then m.region_id else m.id end) = ${id} group by virus, recent`,
+    sql`select disease, week::text from complete_weeks`,
+  ], { readOnly: true });
+  const recent = breaths.filter((r) => r.recent), of = (virus: Virus, now: boolean) => sum(breaths.filter((r) => r.recent === now && known(r.virus) === virus).map((r) => r.cases));
+  return {
+    courses: Object.fromEntries(DISEASES.filter((d) => d !== "mpox").map((d) => [d, courseOf(rows.filter((r) => r.disease === d), d, ends.find((e) => e.disease === d)!.week)])),
+    wards: { byVirus: Object.fromEntries(VIRUSES.map((v) => [v, [of(v, true), of(v, false)]])) as PlaceCourses["wards"]["byVirus"], intensive: sum(recent.map((r) => r.intensive)), deaths: sum(recent.map((r) => r.deaths)) },
+  };
 }

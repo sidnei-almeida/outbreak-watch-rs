@@ -1,5 +1,6 @@
-import { count } from "./format";
+import { count, percent } from "./format";
 import { DISEASE } from "./scales";
+import type { Local } from "./local";
 import type { Alert } from "./situation";
 import type { Disease, Tally } from "./types";
 
@@ -20,4 +21,11 @@ export function lede(disease: Disease, [now, before]: Tally, alerts: Alert[]): {
   if (Math.max(now, before) < 20 || !before) return { way, start, text: `${counted(disease, now)} em quatro semanas, contra ${count(before)} nas quatro anteriores.`, places };
   const against = way === 0 ? "quase o mesmo que nas quatro anteriores" : ratio >= 3 ? `${ratio.toFixed(1).replace(".", ",").replace(",0", "")} vezes as quatro anteriores` : `${Math.round(Math.abs(ratio - 1) * 100)}% ${way > 0 ? "a mais" : "a menos"} que nas quatro anteriores`;
   return { way, start, text: `${counted(disease, now)} em quatro semanas, ${against}.`, places };
+}
+
+/** The same for one place. Mpox is only told by macroregion and year. */
+export function ledeOf({ d, place, alerts }: Local, year: number): { way: -1 | 0 | 1; start: string; text: string; places: string } {
+  const said = alerts[0] && !alerts[0].reason.startsWith("Casos foram") ? `${alerts[0].reason.replace(" em 4 semanas", "")}.` : place.chance === null ? "" : `Chance de ${DISEASE[d].event}: ${percent(place.chance)}.`;
+  if (d === "mpox") return { way: 0, start: alerts.length ? "Em alerta" : "Sem alertas", text: `${counted(d, place.years?.[year] ?? 0)} em ${year} na macrorregião ${place.name}.`, places: said };
+  return { ...lede(d, place.tally, []), places: said };
 }

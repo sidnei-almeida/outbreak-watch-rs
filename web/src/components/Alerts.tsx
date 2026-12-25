@@ -4,7 +4,8 @@ import { count, weeksBetween } from "@/lib/format";
 import { DISEASES } from "@/lib/places";
 import { DISEASE, GRADE } from "@/lib/scales";
 import type { Alert, Grade } from "@/lib/situation";
-import type { Disease, Snapshot } from "@/lib/types";
+import type { Local } from "@/lib/local";
+import type { Course, Disease, Snapshot } from "@/lib/types";
 import { Move } from "./brand";
 import { Icon } from "./Icon";
 import { Spark } from "./charts";
@@ -29,17 +30,18 @@ export function Tallies({ alerts }: { alerts: Alert[] }) {
 }
 
 /** Every disease, always in sight: whether it needs a look, how its last half year went, how many cases, and which way they go. */
-export function DiseaseList({ data, disease, alerts, onSelect }: { data: Snapshot; disease: Disease | null; alerts: Alert[]; onSelect: (disease: Disease) => void }) {
+export function DiseaseList({ data, disease, alerts, locals, courses, onSelect }: { data: Snapshot; disease: Disease | null; alerts: Alert[]; /** Only for a chosen place. */ locals: Local[] | null; courses?: Partial<Record<Disease, Course>>; onSelect: (disease: Disease) => void }) {
   return (
     <div className="diseases" role="group" aria-label="Doença">
       {DISEASES.map((d) => {
-        const { tally: [now, before], state, lastComplete } = data.diseases[d], end = weeksBetween(state.first, lastComplete) + 1, mine = alerts.filter((a) => a.disease === d), worst = GRADES.find((g) => mine.some((a) => a.grade === g));
+        const own = locals?.find((l) => l.d === d), year = Number(data.lastWeek.slice(0, 4)), rare = own && d === "mpox";
+        const { state, lastComplete } = data.diseases[d], [now, before] = own?.place.tally ?? data.diseases[d].tally, course = own ? courses?.[d] : state, end = weeksBetween(state.first, lastComplete) + 1, mine = own?.alerts ?? alerts.filter((a) => a.disease === d), worst = GRADES.find((g) => mine.some((a) => a.grade === g));
         return (
           <button key={d} type="button" aria-pressed={d === disease} onClick={() => onSelect(d)}>
             <span className="state">{worst ? <Mark grade={worst} size={11} /> : <i />}</span>
-            <span className="term">{DISEASE[d].name}</span><small>{mine.length ? `${mine.length} ${mine.length === 1 ? "alerta" : "alertas"}` : "Sem alertas"}</small>
-            <Spark values={state.cases.slice(0, end).slice(-26)} whole width={44} height={20} />
-            <b>{count(now)}</b><Move now={now} before={before} />
+            <span className="term">{DISEASE[d].name}</span><small>{rare ? `${own.place.name}, ${year}` : mine.length ? `${mine.length} ${mine.length === 1 ? "alerta" : "alertas"}` : "Sem alertas"}</small>
+            {course ? <Spark values={course.cases.slice(0, end).slice(-26)} whole width={44} height={20} /> : <span />}
+            <b>{count(rare ? (own.place.years?.[year] ?? 0) : now)}</b>{rare ? <span className="move">no ano</span> : <Move now={now} before={before} />}
           </button>
         );
       })}
