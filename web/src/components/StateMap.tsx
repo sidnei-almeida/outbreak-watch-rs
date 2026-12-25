@@ -61,30 +61,33 @@ export const StateMap = memo(function StateMap({ label, level, color, group, sel
     frame.addEventListener("wheel", wheel, { passive: false });
     return () => frame.removeEventListener("wheel", wheel);
   }, [zoom, box]);
-  // Where the pointer rests, and the place that was last under it.
-  const rests = useRef<Where | null>(null), under = useRef<number | null>(null);
-  const point = (e: Where, id: number | null) => { under.current = id; stage.current?.point(id === null || !onSelect ? [] : (kin?.(id) ?? [id])); box.current!.toggleAttribute("data-over", id !== null); onHover(e, id); };
-
-  // The map can slide under a pointer that does not move, and the tip has to name what is there now.
-  useEffect(() => {
-    stage.current!.moved = () => { const e = rests.current, id = e && !drag.current?.moved ? stage.current!.find(at(e)) : under.current; if (e && id !== under.current) point(e, id); };
-  });
+  // Where the mouse is, while it is over the map.
+  const mouse = useRef<Where | null>(null);
+  const point = (e: Where, id: number | null) => { stage.current?.point(id === null || !onSelect ? [] : (kin?.(id) ?? [id])); box.current!.toggleAttribute("data-over", id !== null); onHover(e, id); };
+  /** Says what is under the mouse now. Asked when the mouse moves, when the map moves, and when what the map shows changes. It remembers nothing, so it cannot be out of step. */
+  const tell = () => { const e = mouse.current; if (e && stage.current) point(e, drag.current?.moved ? null : stage.current.find(at(e))); };
+  const leave = (e: Where) => { mouse.current = null; point(e, null); };
+  useEffect(() => { stage.current!.moved = tell; tell(); });
+  // Coming in counts as moving: a window that opens under a still mouse only says that the mouse came in.
+  const hover = (e: React.PointerEvent) => {
+    mouse.current = { clientX: e.clientX, clientY: e.clientY, currentTarget: e.currentTarget };
+    const held = drag.current;
+    // The button can come up outside the window, and then only the next move tells.
+    if (held && e.isTrusted) {
+      const dx = e.clientX - held.x, dy = e.clientY - held.y;
+      if (!e.buttons) drag.current = null;
+      else if (held.moved || Math.hypot(dx, dy) > 4) { drag.current = { x: e.clientX, y: e.clientY, moved: true }; stage.current?.drag(dx, dy); }
+    }
+    tell();
+  };
 
   return (
     <div
       ref={box} className={`map ${onSelect ? "live" : ""} ${times > 1 ? "close" : ""}`} role="img" aria-label={label}
-      onPointerDown={(e) => { pressed.current = stage.current?.find(at(e)) ?? null; if (times > 1) drag.current = { x: e.clientX, y: e.clientY, moved: false }; }}
-      onPointerMove={(e) => {
-        rests.current = { clientX: e.clientX, clientY: e.clientY, currentTarget: e.currentTarget };
-        const held = drag.current;
-        if (held && e.buttons) {
-          const dx = e.clientX - held.x, dy = e.clientY - held.y;
-          if (held.moved || Math.hypot(dx, dy) > 4) { drag.current = { x: e.clientX, y: e.clientY, moved: true }; stage.current?.drag(dx, dy); point(e, null); return; }
-        }
-        point(e, stage.current?.find(at(e)) ?? null);
-      }}
-      onPointerLeave={(e) => { drag.current = rests.current = null; point(e, null); }}
-      onClick={() => { const moved = drag.current?.moved; drag.current = null; if (!moved) onSelect?.(pressed.current); }}
+      onPointerDown={(e) => { pressed.current = stage.current?.find(at(e)) ?? null; drag.current = times > 1 ? { x: e.clientX, y: e.clientY, moved: false } : null; }}
+      onPointerEnter={hover} onPointerMove={hover}
+      onPointerLeave={leave}
+      onClick={() => { const moved = drag.current?.moved; drag.current = null; if (moved) tell(); else onSelect?.(pressed.current); }}
     >
       <svg ref={names} className="callouts" width={width} height={height} aria-hidden>
         {[...alerts].reverse().map((flag) => (
@@ -103,7 +106,7 @@ export const StateMap = memo(function StateMap({ label, level, color, group, sel
         ))}
       </svg>
       {zoom && ready && (
-        <div className="zoom" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onPointerMove={(e) => { e.stopPropagation(); point(e, null); }}>
+        <div className="zoom" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onPointerMove={(e) => { e.stopPropagation(); leave(e); }}>
           <button type="button" aria-label="Aproximar" onClick={() => stage.current?.closer(1.7)} disabled={times >= 7}><Icon name="plus" /></button>
           <button type="button" aria-label="Afastar" onClick={() => stage.current?.closer(1 / 1.7)} disabled={times === 1}><Icon name="minus" /></button>
           <button type="button" aria-label="Ver o estado inteiro" onClick={() => stage.current?.home()} disabled={times === 1}><Icon name="whole" /></button>
