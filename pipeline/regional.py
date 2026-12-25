@@ -2,10 +2,11 @@
 
 Dengue has weekly notifications and its own model, in forecast.py. The other diseases only have the federal files, which
 end about three weeks before they can be read. So a forecast uses what a file held on its last day, and is about the four
-weeks that come after that gap. Every method is tested on years it has not seen, with each past file as incomplete as it was.
+weeks that come after that gap. The test does what the live forecast does: every week it learns again from what was known by
+then, with each past file as incomplete as it was.
 
-The diseases are too different for one recipe. Each one uses the features, the memory and the restraint that did best in
-the test, out of eighteen combinations. As they were chosen on the years they are scored on, the scores flatter them a little.
+The diseases are too different for one recipe, so each one has its own features, memory and restraint. Out of 36 combinations,
+these did best or close to it. They were compared on the years they are scored on, so the scores flatter them a little.
 """
 
 import json
@@ -53,7 +54,7 @@ class Spec:
 
 
 SPECS = {
-    "covid": Spec(1, 3, CURRENT, 26, 10),
+    "covid": Spec(1, 3, None, 52, 100),
     "mpox": Spec(0, 1, CALENDAR, 104, 10, "mpox", "macroregion"),
     "influenza": Spec(3, 5, CALENDAR, 104, 100),
     "rsv": Spec(3, 5, None, 52, 100),
@@ -196,15 +197,13 @@ def current(disease: str, data: dict) -> pl.DataFrame:
 
 
 def backtest(data: dict) -> tuple[dict, dict]:
-    """Each year is predicted by a model trained only on what was known when it started."""
+    """Each week is predicted by a model trained only on what was known by the end of that week, as the live forecast is."""
     spec, parts = data["spec"], []
     methods = {"calendar": (CALENDAR, 104, 10), "current": (CURRENT, 104, 10), "model": (spec.features, spec.memory, spec.ridge)}
-    for year in range(FIRST_TEST_YEAR, (FIRST_WEEK + int(data["last"]) * WEEK).year + 1):
-        start = index_of(date(year, 1, 1)) + 1
-        test = (data["weeks"] >= start) & (data["weeks"] < index_of(date(year + 1, 1, 1)) + 1) & answered(data, data["last"])
-        if test.any():
-            parts.append({"weeks": data["weeks"][test], "truth": data["high"][:, test],
-                          **{name: predict(data, test, start, *how)[0].reshape(-1, test.sum()) for name, how in methods.items()}})
+    for week in data["weeks"][(data["weeks"] > index_of(date(FIRST_TEST_YEAR, 1, 1))) & answered(data, data["last"])]:
+        now = data["weeks"] == week
+        parts.append({"weeks": data["weeks"][now], "truth": data["high"][:, now],
+                      **{name: predict(data, now, week, *how)[0][:, None] for name, how in methods.items()}})
     whole = {name: np.concatenate([part[name] for part in parts], axis=-1) for name in parts[0]}
     y, model = whole["truth"].reshape(-1), whole["model"].reshape(-1)
     bands = []

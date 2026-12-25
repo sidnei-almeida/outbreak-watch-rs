@@ -7,53 +7,60 @@
   "always_average": 0.2211,
   "methods": {
    "calendar": {
-    "precision": 0.532,
-    "brier": 0.3388
+    "precision": 0.54,
+    "brier": 0.33
    },
    "current": {
-    "precision": 0.645,
-    "brier": 0.2
+    "precision": 0.558,
+    "brier": 0.2019
    },
    "model": {
-    "precision": 0.666,
-    "brier": 0.1832
+    "precision": 0.532,
+    "brier": 0.2035
    }
   },
   "bands": [
    {
+    "from": 0,
+    "to": 0.05,
+    "said": 0.047,
+    "happened": 0.0,
+    "examples": 19
+   },
+   {
     "from": 0.05,
     "to": 0.2,
-    "said": 0.137,
-    "happened": 0.027,
-    "examples": 878
+    "said": 0.126,
+    "happened": 0.015,
+    "examples": 1175
    },
    {
     "from": 0.2,
     "to": 0.4,
-    "said": 0.312,
-    "happened": 0.129,
-    "examples": 1607
+    "said": 0.29,
+    "happened": 0.135,
+    "examples": 1112
    },
    {
     "from": 0.4,
     "to": 0.6,
-    "said": 0.499,
-    "happened": 0.372,
-    "examples": 1479
+    "said": 0.508,
+    "happened": 0.425,
+    "examples": 1431
    },
    {
     "from": 0.6,
     "to": 0.8,
-    "said": 0.693,
-    "happened": 0.548,
-    "examples": 1257
+    "said": 0.694,
+    "happened": 0.555,
+    "examples": 1160
    },
    {
     "from": 0.8,
     "to": 1,
-    "said": 0.864,
-    "happened": 0.772,
-    "examples": 569
+    "said": 0.887,
+    "happened": 0.549,
+    "examples": 893
    }
   ]
  },
@@ -65,53 +72,53 @@
   "always_average": 0.0864,
   "methods": {
    "calendar": {
-    "precision": 0.382,
-    "brier": 0.0741
+    "precision": 0.427,
+    "brier": 0.0688
    },
    "current": {
-    "precision": 0.212,
-    "brier": 0.1138
+    "precision": 0.299,
+    "brier": 0.0757
    },
    "model": {
-    "precision": 0.382,
-    "brier": 0.0741
+    "precision": 0.427,
+    "brier": 0.0688
    }
   },
   "bands": [
    {
     "from": 0,
     "to": 0.05,
-    "said": 0.031,
-    "happened": 0.04,
-    "examples": 428
+    "said": 0.025,
+    "happened": 0.037,
+    "examples": 534
    },
    {
     "from": 0.05,
     "to": 0.2,
-    "said": 0.1,
-    "happened": 0.064,
-    "examples": 688
+    "said": 0.096,
+    "happened": 0.072,
+    "examples": 683
    },
    {
     "from": 0.2,
     "to": 0.4,
-    "said": 0.27,
-    "happened": 0.22,
-    "examples": 164
+    "said": 0.28,
+    "happened": 0.273,
+    "examples": 66
    },
    {
     "from": 0.4,
     "to": 0.6,
-    "said": 0.5,
-    "happened": 0.381,
-    "examples": 63
+    "said": 0.507,
+    "happened": 0.625,
+    "examples": 56
    },
    {
     "from": 0.6,
     "to": 0.8,
-    "said": 0.625,
-    "happened": 1.0,
-    "examples": 8
+    "said": 0.617,
+    "happened": 0.583,
+    "examples": 12
    }
   ]
  },
@@ -123,60 +130,60 @@
   "always_average": 0.1393,
   "methods": {
    "calendar": {
-    "precision": 0.605,
+    "precision": 0.601,
     "brier": 0.1009
    },
    "current": {
-    "precision": 0.435,
-    "brier": 0.1209
+    "precision": 0.364,
+    "brier": 0.1313
    },
    "model": {
-    "precision": 0.606,
-    "brier": 0.0987
+    "precision": 0.599,
+    "brier": 0.0993
    }
   },
   "bands": [
    {
     "from": 0,
     "to": 0.05,
-    "said": 0.026,
-    "happened": 0.061,
-    "examples": 3438
+    "said": 0.027,
+    "happened": 0.064,
+    "examples": 3282
    },
    {
     "from": 0.05,
     "to": 0.2,
-    "said": 0.101,
-    "happened": 0.091,
-    "examples": 1194
+    "said": 0.097,
+    "happened": 0.085,
+    "examples": 1384
    },
    {
     "from": 0.2,
     "to": 0.4,
     "said": 0.29,
-    "happened": 0.42,
-    "examples": 505
+    "happened": 0.431,
+    "examples": 504
    },
    {
     "from": 0.4,
     "to": 0.6,
-    "said": 0.487,
-    "happened": 0.591,
-    "examples": 230
+    "said": 0.49,
+    "happened": 0.61,
+    "examples": 213
    },
    {
     "from": 0.6,
     "to": 0.8,
-    "said": 0.705,
-    "happened": 0.65,
-    "examples": 177
+    "said": 0.702,
+    "happened": 0.669,
+    "examples": 163
    },
    {
     "from": 0.8,
     "to": 1,
-    "said": 0.914,
-    "happened": 0.764,
-    "examples": 246
+    "said": 0.912,
+    "happened": 0.762,
+    "examples": 244
    }
   ]
  },
@@ -188,60 +195,60 @@
   "always_average": 0.1485,
   "methods": {
    "calendar": {
-    "precision": 0.636,
-    "brier": 0.1002
+    "precision": 0.624,
+    "brier": 0.1017
    },
    "current": {
-    "precision": 0.69,
-    "brier": 0.0887
+    "precision": 0.666,
+    "brier": 0.0935
    },
    "model": {
-    "precision": 0.745,
-    "brier": 0.0819
+    "precision": 0.748,
+    "brier": 0.081
    }
   },
   "bands": [
    {
     "from": 0,
     "to": 0.05,
-    "said": 0.021,
-    "happened": 0.01,
-    "examples": 3077
+    "said": 0.023,
+    "happened": 0.011,
+    "examples": 2936
    },
    {
     "from": 0.05,
     "to": 0.2,
-    "said": 0.109,
-    "happened": 0.127,
-    "examples": 1109
+    "said": 0.106,
+    "happened": 0.118,
+    "examples": 1242
    },
    {
     "from": 0.2,
     "to": 0.4,
-    "said": 0.289,
-    "happened": 0.325,
-    "examples": 616
+    "said": 0.286,
+    "happened": 0.296,
+    "examples": 619
    },
    {
     "from": 0.4,
     "to": 0.6,
-    "said": 0.493,
-    "happened": 0.485,
-    "examples": 338
+    "said": 0.494,
+    "happened": 0.508,
+    "examples": 376
    },
    {
     "from": 0.6,
     "to": 0.8,
-    "said": 0.708,
-    "happened": 0.69,
-    "examples": 313
+    "said": 0.7,
+    "happened": 0.721,
+    "examples": 323
    },
    {
     "from": 0.8,
     "to": 1,
-    "said": 0.893,
-    "happened": 0.881,
-    "examples": 337
+    "said": 0.879,
+    "happened": 0.898,
+    "examples": 294
    }
   ]
  },
@@ -253,60 +260,60 @@
   "always_average": 0.0556,
   "methods": {
    "calendar": {
-    "precision": 0.202,
-    "brier": 0.0557
+    "precision": 0.205,
+    "brier": 0.0554
    },
    "current": {
-    "precision": 0.294,
-    "brier": 0.0487
+    "precision": 0.28,
+    "brier": 0.0491
    },
    "model": {
-    "precision": 0.41,
-    "brier": 0.0469
+    "precision": 0.424,
+    "brier": 0.0468
    }
   },
   "bands": [
    {
     "from": 0,
     "to": 0.05,
-    "said": 0.01,
+    "said": 0.011,
     "happened": 0.018,
-    "examples": 4128
+    "examples": 4088
    },
    {
     "from": 0.05,
     "to": 0.2,
-    "said": 0.11,
-    "happened": 0.073,
-    "examples": 918
+    "said": 0.111,
+    "happened": 0.069,
+    "examples": 932
    },
    {
     "from": 0.2,
     "to": 0.4,
-    "said": 0.29,
-    "happened": 0.146,
-    "examples": 451
+    "said": 0.292,
+    "happened": 0.142,
+    "examples": 458
    },
    {
     "from": 0.4,
     "to": 0.6,
     "said": 0.483,
-    "happened": 0.361,
-    "examples": 180
+    "happened": 0.316,
+    "examples": 187
    },
    {
     "from": 0.6,
     "to": 0.8,
-    "said": 0.699,
-    "happened": 0.552,
-    "examples": 87
+    "said": 0.697,
+    "happened": 0.577,
+    "examples": 97
    },
    {
     "from": 0.8,
     "to": 1,
-    "said": 0.863,
-    "happened": 0.885,
-    "examples": 26
+    "said": 0.866,
+    "happened": 0.893,
+    "examples": 28
    }
   ]
  },
@@ -319,45 +326,45 @@
   "methods": {
    "calendar": {
     "precision": 0.192,
-    "brier": 0.0355
+    "brier": 0.0357
    },
    "current": {
-    "precision": 0.118,
-    "brier": 0.034
+    "precision": 0.096,
+    "brier": 0.0339
    },
    "model": {
-    "precision": 0.186,
-    "brier": 0.0324
+    "precision": 0.175,
+    "brier": 0.0323
    }
   },
   "bands": [
    {
     "from": 0,
     "to": 0.05,
-    "said": 0.027,
-    "happened": 0.011,
-    "examples": 3298
+    "said": 0.023,
+    "happened": 0.013,
+    "examples": 3660
    },
    {
     "from": 0.05,
     "to": 0.2,
-    "said": 0.088,
-    "happened": 0.051,
-    "examples": 2298
+    "said": 0.089,
+    "happened": 0.062,
+    "examples": 2003
    },
    {
     "from": 0.2,
     "to": 0.4,
-    "said": 0.254,
-    "happened": 0.313,
-    "examples": 150
+    "said": 0.255,
+    "happened": 0.363,
+    "examples": 91
    },
    {
     "from": 0.4,
     "to": 0.6,
-    "said": 0.482,
-    "happened": 0.357,
-    "examples": 14
+    "said": 0.488,
+    "happened": 0.167,
+    "examples": 6
    }
   ]
  }

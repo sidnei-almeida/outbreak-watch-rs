@@ -53,14 +53,14 @@ One model for each, by health region (mpox by macroregion), tested on 2023 to 20
 
 | Disease | Limit in four weeks | Time of year alone | Current cases alone | Model | Better than the average rate |
 |---|---|---|---|---|---|
-| RSV | 3 per 100,000, at least 5 | 0.64 | 0.69 | 0.74 | 45% |
-| Influenza | 3 per 100,000, at least 5 | 0.60 | 0.43 | 0.61 | 29% |
-| Covid | 1 per 100,000, at least 3 | 0.53 | 0.65 | 0.67 | 17% |
-| Chikungunya | 3 cases | 0.20 | 0.29 | 0.41 | 16% |
-| Mpox | 1 case | 0.38 | 0.21 | 0.38 | 14% |
-| Zika | 1 case | 0.19 | 0.12 | 0.19 | 6% |
+| RSV | 3 per 100,000, at least 5 | 0.62 | 0.67 | 0.75 | 45% |
+| Influenza | 3 per 100,000, at least 5 | 0.60 | 0.36 | 0.60 | 29% |
+| Mpox | 1 case | 0.43 | 0.30 | 0.43 | 20% |
+| Chikungunya | 3 cases | 0.20 | 0.28 | 0.42 | 16% |
+| Covid | 1 per 100,000, at least 3 | 0.54 | 0.56 | 0.53 | 8% |
+| Zika | 1 case | 0.19 | 0.10 | 0.17 | 6% |
 
-The last column compares the errors with always giving the average rate, which scores 0%; dengue by region scores 61%. For mpox and zika the model is no better than the time of year alone, and the dashboard calls those forecasts weak. Each recipe was chosen among 18 on these same years, so the real scores are probably a little lower.
+The last column compares the errors with always giving the average rate, which scores 0%; dengue by region scores 61%. Each week was predicted by a model trained only on what was known by then, retrained every week as the live forecast is. For influenza, mpox and zika the model is no better than the time of year alone. For covid no method does well, since its waves come at a different time each year, and its chances run far too high: those of 5% to 20% came true 1.5% of the time. The dashboard calls the forecasts for covid and zika weak. Each recipe was chosen among 36 on these same years, so the real scores are probably a little lower.
 
 The replay screen puts every past forecast beside what happened:
 
