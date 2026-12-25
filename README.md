@@ -4,9 +4,9 @@ Where the next outbreaks may appear in Rio Grande do Sul, Brazil, from open publ
 
 This is an independent study, not an official health alert.
 
-![Dengue now: the map as a field of dots, with waves leaving the alerts](docs/dashboard.png)
+![Dengue now: the map as a panel of lights, with waves leaving the alerts, and every place in a block](docs/dashboard.png)
 
-![Covid month by month, each dot worth the same number of cases](docs/history.png)
+![Covid month by month, each light worth the same number of cases](docs/history.png)
 
 ## What counts as a case
 
@@ -88,7 +88,7 @@ cp ../.env .env.local
 npm run dev
 ```
 
-`npm run map` redraws the map from the official borders. The brand (logo, colours, type and the parts of the charts) is on the page `/marca`, with the logo files in `web/public/brand` and `brand`.
+`npm run map` redraws the map from the official borders. The brand (logo, colours, type, controls and the parts of the charts) is on the page `/marca`, with the logo files in `web/public/brand` and `brand`.
 
 ## Sources
 
