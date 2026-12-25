@@ -35,11 +35,20 @@ export function Method({ scores, data }: { scores: AllScores; data: Snapshot }) 
           <h3>De onde vem</h3>
           <p>O InfoDengue conta as notificações de dengue de cada semana, e por isso ela tem previsão por município. Os registros do Ministério da Saúde chegam semanas depois: eles são o gabarito da dengue e a única fonte das outras doenças, que têm previsão por região de saúde. O último caso provável de dengue no arquivo federal é da semana de {longDate(data.lastProbable)}.</p>
           <h3>O que os modelos olham</h3>
-          <p>Casos recentes do lugar, casos ao redor, época do ano, história do lugar e população. Na dengue, também altitude e temperatura habitual. Cada doença ficou com o que funcionou melhor no teste. Na influenza e na mpox, foi só a época do ano e a história do lugar. Clima da semana e El Niño foram testados na dengue e não melhoraram a previsão.</p>
+          <p>Casos recentes do lugar, casos ao redor, época do ano, história do lugar e população. Na dengue, também altitude e temperatura habitual. Cada doença tem a sua receita, a que funcionou melhor no teste:</p>
+          <ul className="recipes">
+            <li><b>Covid</b><span>As ondas não têm época certa. Contam o ritmo de alta aqui, nas regiões vizinhas e no país, já descontado o atraso dos registros, e a distância do último pico.</span></li>
+            <li><b>Influenza</b><span>A época do ano decide, e o modelo a aprende com 14 anos de internações.</span></li>
+            <li><b>VSR</b><span>Aprende com todas as regiões de saúde do Brasil, porque o vírus se comporta de modo parecido em todas.</span></li>
+            <li><b>Chikungunya</b><span>A dengue mostra onde está o mosquito, que é o mesmo. O modelo olha a dengue daqui, dos vizinhos e do país.</span></li>
+            <li><b>Mpox</b><span>São poucos casos. O risco parte da população de cada lugar e de quantos casos o estado e o país têm agora.</span></li>
+            <li><b>Zika</b><span>Quase sem casos no estado. Aprende com o país, a dengue e a época do ano.</span></li>
+          </ul>
+          <p>Clima da semana e El Niño foram testados em todas e não melhoraram a previsão: a época do ano já diz quase tudo o que o tempo diria.</p>
           <h3>Como foi testado</h3>
-          <p>Cada temporada de dengue desde 2018/19 foi prevista por um modelo treinado só com as anteriores. Nas outras doenças, cada semana desde 2023 foi prevista só com o que se sabia até ela. As semanas mais novas entram incompletas, como estavam na época. Nas outras doenças, a receita foi comparada nos mesmos anos do teste, então o acerto real pode ser um pouco menor.</p>
+          <p>Cada temporada de dengue desde 2018/19 foi prevista por um modelo treinado só com as anteriores. Nas outras doenças, cada semana desde 2023 foi prevista só com o que se sabia até ela. As semanas mais novas entram incompletas, como estavam na época. Nas outras doenças, a receita foi escolhida nos mesmos anos do teste, então o acerto real pode ser um pouco menor.</p>
           <h3>Onde a previsão erra</h3>
-          <p>Em cidades pequenas, um surto de dengue pode ser de seis casos, e muitas vezes não há nenhum antes. Na zika são tão poucos casos que a previsão pouco ajuda. Na covid também: as ondas mudam de época todo ano e os casos graves caem ano a ano, então as chances costumam sair altas demais. Nenhum modelo conhece campanhas de vacinação nem ações contra o mosquito.</p>
+          <p>Em cidades pequenas, um surto de dengue pode ser de seis casos, e muitas vezes não há nenhum antes. Na zika são tão poucos casos que a previsão pouco ajuda. A covid é difícil: as ondas mudam de época todo ano e os casos graves caem ano a ano. Nenhum modelo conhece campanhas de vacinação nem ações contra o mosquito. Isso pesa no VSR: desde dezembro de 2025 as gestantes são vacinadas, e os casos graves em bebês de até seis meses no estado caíram de 1.245 para 290 entre os primeiros semestres de 2025 e 2026.</p>
           <h3>Alertas</h3>
           <ul className="levels">
             <li><Mark grade="critical" /><b>Grave</b><span>o limite já foi passado, com 10 casos ou mais em 4 semanas</span></li>

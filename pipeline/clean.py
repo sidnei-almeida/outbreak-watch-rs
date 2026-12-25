@@ -2,6 +2,7 @@
 
 Each case keeps two dates: when the symptoms began and when the record was typed into the system.
 With both, `pipeline.forecast` can see the past as it looked at the time, before late records arrived.
+The rest of the country is only counted, by town and week, for the models that learn from it.
 Weeks are epidemiological: from Sunday to Saturday, named by their Sunday.
 
 Usage: uv run python -m pipeline.clean [dengue] [chikungunya] [zika] [respiratory] [mpox]
@@ -26,6 +27,10 @@ MAX_WAIT = 180
 DENGUE_CLASS = {"10": "confirmed", "11": "confirmed", "12": "confirmed", "5": "discarded", "8": "inconclusive",
                 # Until 2013, the classes were dengue, dengue with complications and two kinds of haemorrhagic fever.
                 "1": "confirmed", "2": "confirmed", "3": "confirmed", "4": "confirmed"}
+# The dashboard starts here. Older years are only counted, to teach the models.
+SHOWN_SINCE = {"chikungunya": 2019, "zika": 2019, "respiratory": 2019}
+# Dengue teaches the models of the diseases that share its mosquito, which begin in 2014.
+COUNTED_SINCE = {"dengue": 2014}
 VIRUS = {"1": "influenza", "2": "other virus", "3": "other agent", "4": "unspecified", "5": "covid"}
 
 
@@ -158,19 +163,80 @@ def mpox_year(source: Path, target: Path) -> None:
         save(valid_dates(cases), target)
 
 
+def sinan(data: pl.LazyFrame, keep: pl.Expr) -> pl.LazyFrame:
+    """Notified cases of the whole country."""
+    return data.filter(keep).select(
+        municipality=code("ID_MN_RESI").str.slice(0, 6).cast(pl.Int32, strict=False), onset=as_date("DT_SIN_PRI"), notified=as_date("DT_NOTIFIC"),
+        entered=as_date("DT_DIGITA") if "DT_DIGITA" in data.collect_schema() else pl.lit(None, pl.Date))
+
+
+def age_group(unit: pl.Expr, age: pl.Expr, months: str, years: str) -> pl.Expr:
+    baby = (unit < months) | ((unit == months) & (age < 6))
+    child = (unit == months) | ((unit == years) & (age < 5))
+    return pl.when(baby.fill_null(False)).then(pl.lit("baby")).when(child.fill_null(False)).then(pl.lit("child")).otherwise(pl.lit("older"))
+
+
+def breathing(source: Path) -> pl.LazyFrame:
+    """Severe respiratory cases of the whole country: the virus on record, those the laboratory found, and the age."""
+    if source.suffix == ".parquet":
+        data = pl.scan_parquet(source)
+        found = {"covid": pl.any_horizontal(code("PCR_SARS2") == "1", code("AN_SARS2") == "1"),
+                 "influenza": pl.any_horizontal(code("POS_PCRFLU") == "1", code("POS_AN_FLU") == "1"),
+                 "rsv": pl.any_horizontal(code("PCR_VSR") == "1", code("AN_VSR") == "1")}
+        tested = pl.any_horizontal(code("PCR_RESUL").is_in(["1", "2"]), code("RES_AN").is_in(["1", "2"]))
+        entered, home = pl.max_horizontal(as_date("DT_DIGITA"), as_date("DT_PCR")), "CO_MUN_RES"
+        age = age_group(code("TP_IDADE"), pl.col("NU_IDADE_N").cast(pl.Int16, strict=False), "2", "3")
+    else:
+        # Before 2019, the first digit of the age was its unit: 1 hours, 2 days, 3 months, 4 years.
+        data = scan(source)
+        found = {"covid": pl.lit(False), "rsv": code("RES_VSR") == "1",
+                 "influenza": pl.any_horizontal(code("RES_FLUA") == "1", code("RES_FLUB") == "1", code("PCR_ETIOL").is_in(["1", "2", "3", "4"]))}
+        tested = pl.any_horizontal(code("RES_VSR").is_in(["1", "2"]), code("RES_FLUA").is_in(["1", "2"]), code("PCR_RES").is_in(["1", "2", "3"]))
+        entered, home = as_date("DT_DIGITA"), "ID_MN_RESI"
+        age = age_group(code("NU_IDADE_N").str.slice(0, 1), code("NU_IDADE_N").str.slice(1).cast(pl.Int16, strict=False), "3", "4")
+    found = {virus: answer.fill_null(False) for virus, answer in found.items()}
+    virus = code("CLASSI_FIN").replace_strict(VIRUS, default="open")
+    unnamed = virus == "other virus" if source.suffix == ".parquet" else virus != "influenza"
+    return data.select(
+        municipality=code(home).str.slice(0, 6).cast(pl.Int32, strict=False), onset=as_date("DT_SIN_PRI"), notified=as_date("DT_NOTIFIC"), entered=entered,
+        virus=pl.when(unnamed & found["rsv"]).then(pl.lit("rsv")).otherwise(virus), age=age, tested=tested.fill_null(False), **found)
+
+
+def tally(cases: pl.LazyFrame, target: Path) -> None:
+    """Cases by town and week, and how many weeks later the file could know of them."""
+    known = valid_dates(cases).with_columns(week=week_of("onset"), known=pl.coalesce("entered", "notified"))
+    delay = ((week_of("known") - pl.col("week")).dt.total_days() // 7).clip(0).cast(pl.Int16)
+    also = [name for name in ("virus", "covid", "influenza", "rsv", "age", "tested") if name in cases.collect_schema()]
+    save(known.group_by("municipality", "week", *also, delay=delay).agg(cases=pl.len()), target)
+
+
+def country(name: str, source: Path, target: Path) -> None:
+    if name == "respiratory":
+        return tally(breathing(source), target)
+    with tempfile.TemporaryDirectory(dir=CLEAN) as folder:
+        discarded = {"dengue": "5", "chikungunya": "5", "zika": "2"}.get(name)
+        keep = code("CLASSI_FIN") == "1" if name == "mpox" else code("CLASSI_FIN").fill_null("") != discarded
+        tally(sinan(scan(unzip(source, folder)), keep), target)
+
+
 STEPS = {"dengue": (dengue_year, "csv.zip"), "chikungunya": (partial(counted_year, "5"), "csv.zip"), "zika": (partial(counted_year, "2"), "csv.zip"),
          "respiratory": (respiratory_year, "parquet"), "mpox": (mpox_year, "csv.zip")}
 
 
 def clean(name: str) -> None:
     step, extension = STEPS[name]
-    folder = CLEAN / name
-    folder.mkdir(parents=True, exist_ok=True)
-    for source in sorted((RAW / name).glob(f"*.{extension}")):
-        target = folder / f"{source.name.split('.')[0]}.parquet"
-        if not fresh(source, target):
+    folder, whole = CLEAN / name, CLEAN / "country" / name
+    for made in (folder, whole):
+        made.mkdir(parents=True, exist_ok=True)
+    for source in sorted([*(RAW / name).glob(f"*.{extension}"), *(RAW / name).glob("*.csv")]):
+        year = source.name.split(".")[0]
+        if int(year) >= COUNTED_SINCE.get(name, 0) and not fresh(source, target := whole / f"{year}.parquet"):
+            country(name, source, target)
+        if int(year) < SHOWN_SINCE.get(name, 0):
+            continue
+        if not fresh(source, target := folder / f"{year}.parquet"):
             step(source, target)
-        print(f"{name} {target.stem}: {pl.scan_parquet(target).select(pl.len()).collect().item()} cases", flush=True)
+        print(f"{name} {year}: {pl.scan_parquet(target).select(pl.len()).collect().item()} cases", flush=True)
 
 
 def main(names: list[str]) -> None:

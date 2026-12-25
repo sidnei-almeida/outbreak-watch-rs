@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 
 from pipeline import clean
-from pipeline.clean import mpox_year, newest, note_newest, probable, save
+from pipeline.clean import breathing, mpox_year, newest, note_newest, probable, save, tally
 
 
 def records(rows: list[tuple]) -> pl.LazyFrame:
@@ -53,3 +53,19 @@ def test_a_failed_step_keeps_the_file_that_was_there(tmp_path):
     with pytest.raises(pl.exceptions.PolarsError):
         save(pl.LazyFrame({"n": ["x"]}).select(pl.col("n").cast(pl.Int32)), target)
     assert pl.read_parquet(target)["n"].to_list() == [1]
+
+
+def test_respiratory_records_from_before_2019_are_read_like_the_new_ones(tmp_path):
+    columns = ["ID_MN_RESI", "DT_SIN_PRI", "DT_NOTIFIC", "DT_DIGITA", "NU_IDADE_N", "CLASSI_FIN", "RES_VSR", "RES_FLUA", "RES_FLUB", "PCR_ETIOL", "PCR_RES"]
+    rows = pl.DataFrame([
+        ("430510", "05/07/2016", "06/07/2016", "20/07/2016", "3002", "2", "1", "2", "2", None, None),  # two months old, RSV
+        ("430510", "05/07/2016", "06/07/2016", "06/07/2016", "4071", "1", "2", "1", "2", None, None),  # 71 years old, influenza
+        ("350010", "05/07/2016", "06/07/2016", None, "4003", "4", None, None, None, None, None),  # three years old, no test
+    ], schema=columns, orient="row")
+    rows.write_csv(tmp_path / "2016.csv", separator=";")
+    tally(breathing(tmp_path / "2016.csv"), tmp_path / "2016.parquet")
+    found = pl.read_parquet(tmp_path / "2016.parquet").sort("municipality", "virus", descending=[True, True])
+    assert found.select("municipality", "week", "delay", "virus", "age", "tested", "cases").rows() == [
+        (430510, date(2016, 7, 3), 2, "rsv", "baby", True, 1), (430510, date(2016, 7, 3), 0, "influenza", "older", True, 1),
+        (350010, date(2016, 7, 3), 0, "unspecified", "child", False, 1),
+    ]

@@ -49,18 +49,28 @@ In a small town an outbreak can be six cases with none before them, so regions a
 
 ### The other diseases
 
-One model for each, by health region (mpox by macroregion), tested on 2023 to 2026. The federal files are three weeks behind, so these forecasts start after that gap.
+By health region (mpox by macroregion), tested on 2023 to 2026. The federal files are three weeks behind, so these forecasts start after that gap.
 
 | Disease | Limit in four weeks | Time of year alone | Current cases alone | Model | Better than the average rate |
 |---|---|---|---|---|---|
-| RSV | 3 per 100,000, at least 5 | 0.62 | 0.67 | 0.75 | 45% |
-| Influenza | 3 per 100,000, at least 5 | 0.60 | 0.36 | 0.60 | 29% |
-| Mpox | 1 case | 0.43 | 0.30 | 0.43 | 20% |
-| Chikungunya | 3 cases | 0.20 | 0.28 | 0.42 | 16% |
-| Covid | 1 per 100,000, at least 3 | 0.54 | 0.56 | 0.53 | 8% |
-| Zika | 1 case | 0.19 | 0.10 | 0.17 | 6% |
+| RSV | 3 per 100,000, at least 5 | 0.61 | 0.68 | 0.78 | 50% |
+| Influenza | 3 per 100,000, at least 5 | 0.62 | 0.37 | 0.66 | 35% |
+| Chikungunya | 3 cases | 0.24 | 0.29 | 0.51 | 27% |
+| Covid | 1 per 100,000, at least 3 | 0.54 | 0.54 | 0.65 | 27% |
+| Mpox | 1 case | 0.43 | 0.28 | 0.48 | 24% |
+| Zika | 1 case | 0.20 | 0.10 | 0.20 | 9% |
 
-The last column compares the errors with always giving the average rate, which scores 0%; dengue by region scores 61%. Each week was predicted by a model trained only on what was known by then, retrained every week as the live forecast is. For influenza, mpox and zika the model is no better than the time of year alone. For covid no method does well, since its waves come at a different time each year, and its chances run far too high: those of 5% to 20% came true 1.5% of the time. The dashboard calls the forecasts for covid and zika weak. Each recipe was chosen among 36 on these same years, so the real scores are probably a little lower.
+The last column compares the errors with always giving the average rate, which scores 0%; dengue by region scores 61%.
+
+Each disease has its own recipe, because they behave too differently for one:
+
+- **RSV** and **influenza** learn from every health region of Brazil and from 14 years of severe cases. For influenza the season decides.
+- **Covid** keeps no season, so its model looks at how fast it grows, here, next door and in the country, once the reporting delay is made up for.
+- **Chikungunya** follows dengue, which shares its mosquito and is far more common.
+- **Mpox** starts from the population of each place and from how many cases the state and the country have now.
+- **Zika** is so rare here that the forecast adds little to the time of year. The dashboard calls it weak.
+
+Each week was predicted by models trained only on what was known by then. The recipes were chosen on these same years, so the real scores are probably a little lower. The weather and El Niño were tested on all of them and did not help. [What was tried](research/other-diseases.md), with the sources.
 
 The replay screen puts every past forecast beside what happened:
 

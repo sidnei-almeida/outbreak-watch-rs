@@ -6,6 +6,11 @@ on:
     - cron: "41 9 * * 2"
     - cron: "41 9 * * 5"
   workflow_dispatch:
+    inputs:
+      new_recipe:
+        description: A model of the other diseases changed, so replace its forecasts for the weeks ahead
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,6 +33,7 @@ jobs:
             data/raw/alerts/settled-*
             data/raw/climate/20*.csv
             data/raw/places
+            data/raw/respiratory/201*.csv
           key: settled-${{ github.run_id }}
           restore-keys: settled-
       - name: Download
@@ -40,3 +46,4 @@ jobs:
         run: uv run --no-sync python -m pipeline.load
         env:
           NEON_URL: ${{ secrets.NEON_URL }}
+          NEW_RECIPE: ${{ inputs.new_recipe }}

@@ -3,6 +3,8 @@
 No single case goes to the database, only counts: the raw records stay on the machine that cleaned them.
 
 Usage: uv run --env-file .env python -m pipeline.load
+
+With NEW_RECIPE=true, after a model changed, its forecasts for the weeks still ahead take the place of the ones written before.
 """
 
 import os
@@ -99,10 +101,10 @@ def stage(cursor: psycopg.Cursor, table: str, data: pl.DataFrame) -> None:
     cursor.execute(f"analyze new_{table}")
 
 
-def upsert(cursor: psycopg.Cursor, table: str, data: pl.DataFrame) -> int:
+def upsert(cursor: psycopg.Cursor, table: str, data: pl.DataFrame, keep: bool) -> int:
     keys, columns = KEYS[table], ", ".join(data.columns)
     values = [column for column in data.columns if column not in keys]
-    action = "nothing" if table in DIARIES else (
+    action = "nothing" if keep else (
         f"update set {', '.join(f'{c} = excluded.{c}' for c in values)} "
         f"where ({', '.join(f'{table}.{c}' for c in values)}) is distinct from ({', '.join(f'excluded.{c}' for c in values)})"
     )
@@ -125,7 +127,7 @@ def totals(cursor: psycopg.Cursor) -> dict[str, int]:
     return {name: cases or 0 for name, cases in cursor}
 
 
-def write(connection: psycopg.Connection, data: dict[str, pl.DataFrame]) -> dict[str, int]:
+def write(connection: psycopg.Connection, data: dict[str, pl.DataFrame], new_recipe: bool = False) -> dict[str, int]:
     """One transaction: readers see the old data or the new data, never a mix."""
     # On its own, because changing a table locks its readers out until the transaction ends.
     with connection.transaction():
@@ -135,7 +137,7 @@ def write(connection: psycopg.Connection, data: dict[str, pl.DataFrame]) -> dict
         changed = {}
         for table, frame in data.items():
             stage(cursor, table, frame)
-            changed[table] = upsert(cursor, table, frame)
+            changed[table] = upsert(cursor, table, frame, table in DIARIES and not (new_recipe and table == "disease_forecasts"))
         for table in reversed(data):
             if table not in DIARIES and table != "municipalities":
                 delete_missing(cursor, table)
@@ -150,7 +152,7 @@ def write(connection: psycopg.Connection, data: dict[str, pl.DataFrame]) -> dict
 def main() -> None:
     data = tables()
     with psycopg.connect(os.environ["NEON_URL"]) as connection:
-        print("written:", write(connection, data))
+        print("written:", write(connection, data, os.environ.get("NEW_RECIPE") == "true"))
         size = connection.execute("select pg_size_pretty(pg_database_size(current_database()))").fetchone()[0]
         print("database size:", size)
 

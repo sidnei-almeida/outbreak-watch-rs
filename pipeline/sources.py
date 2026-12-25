@@ -19,6 +19,8 @@ from pathlib import Path
 
 RAW = Path("data/raw")
 BUCKET = "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br"
+# Severe respiratory cases from before 2019, in an older form.
+OLDER = "https://d26692udehoye.cloudfront.net/SRAG"
 KNOWN_FILES = Path(__file__).with_name("respiratory-files.json")
 PORTAL = "https://dadosabertos.saude.gov.br/dataset"
 IBGE = "https://servicodados.ibge.gov.br/api"
@@ -27,8 +29,8 @@ POWER = "https://power.larc.nasa.gov/api/temporal/daily/regional"
 TODAY = date.today()
 STATE = 43
 FIRST_YEAR = 2010
-# Diseases that are counted but not forecast need fewer years.
-COUNTED_SINCE = 2019
+# The first year of each disease in the federal files. The older ones only teach the models: the dashboard starts later.
+FIRST_FILES = {"chikungunya": 2014, "zika": 2015, "mpox": 2022, "respiratory": 2012}
 # Until this month, nobody expects the Ministry to have created the new year's files. Later than that, the run says so.
 NEW_YEAR_GRACE = 3
 # The state's bounding box, with a margin for the climate grid.
@@ -128,11 +130,11 @@ def dengue() -> list[tuple]:
 
 
 def chikungunya() -> list[tuple]:
-    return yearly("chikungunya", COUNTED_SINCE, lambda year: f"{BUCKET}/SINAN/Chikungunya/csv/CHIKBR{year % 100:02d}.csv.zip")
+    return yearly("chikungunya", FIRST_FILES["chikungunya"], lambda year: f"{BUCKET}/SINAN/Chikungunya/csv/CHIKBR{year % 100:02d}.csv.zip")
 
 
 def zika() -> list[tuple]:
-    return yearly("zika", COUNTED_SINCE, lambda year: f"{BUCKET}/SINAN/Zikavirus/csv/ZIKABR{year % 100:02d}.csv.zip")
+    return yearly("zika", FIRST_FILES["zika"], lambda year: f"{BUCKET}/SINAN/Zikavirus/csv/ZIKABR{year % 100:02d}.csv.zip")
 
 
 def alert_folders() -> tuple[Path, Path]:
@@ -180,14 +182,16 @@ def respiratory_files() -> dict[str, str]:
 
 
 def respiratory() -> list[tuple]:
-    return [
+    older = [(once, f"{OLDER}/{'2009-2012' if year < 2013 else '2013-2018'}/INFLUD{year % 100}.csv", RAW / f"respiratory/{year}.csv")
+             for year in range(FIRST_FILES["respiratory"], 2019)]
+    return older + [
         (download, f"{BUCKET}/SRAG/{year}/{name}.parquet", RAW / f"respiratory/{year}.parquet")
         for year, name in sorted(respiratory_files().items())
     ]
 
 
 def mpox() -> list[tuple]:
-    return yearly("mpox", 2022, lambda year: f"{BUCKET}/mpox/csv/MPX_{year}_OPENDATASUS.csv.zip")
+    return yearly("mpox", FIRST_FILES["mpox"], lambda year: f"{BUCKET}/mpox/csv/MPX_{year}_OPENDATASUS.csv.zip")
 
 
 def climate() -> list[tuple]:
