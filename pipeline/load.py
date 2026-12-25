@@ -13,7 +13,7 @@ import psycopg
 
 from pipeline.clean import CLEAN, week_of
 from pipeline.panel import MAX_DELAY, WEEK, notifications, records
-from pipeline.sources import TODAY
+from pipeline.sources import STATE, TODAY
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 KEYS = {
@@ -32,12 +32,12 @@ def every(name: str) -> pl.DataFrame:
 
 
 def tables() -> dict[str, pl.DataFrame]:
-    places = pl.read_parquet(CLEAN / "municipalities.parquet")
+    places = pl.read_parquet(CLEAN / "municipalities.parquet").filter(pl.col("state") == STATE).drop("state")
     people = pl.read_parquet(CLEAN / "population.parquet").filter(pl.col("year") == TODAY.year)
     places = places.join(people.select(pl.col("municipality").cast(pl.Int64).alias("id"), "population"), on="id")
     known = places["id"].cast(pl.Int32).implode()
 
-    alerts = notifications().filter(pl.col("cases") > 0).with_columns(pl.col("cases").cast(pl.Int32))
+    alerts = notifications().filter((pl.col("cases") > 0) & pl.col("municipality").is_in(known)).with_columns(pl.col("cases").cast(pl.Int32))
     probable = records().filter(pl.col("result") != "discarded").group_by("municipality", "week").agg(probable=pl.len().cast(pl.Int32))
     weekly = (
         alerts.rename({"cases": "notified"}).join(probable, on=["municipality", "week"], how="full", coalesce=True)

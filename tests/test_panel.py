@@ -17,7 +17,7 @@ NOW = 200
 def series(tmp_path, monkeypatch):
     rng = np.random.default_rng(1)
     places = pl.DataFrame({
-        "id": [1, 2, 3, 4], "region_id": [1, 1, 2, 2], "latitude": [-29.0, -29.2, -30.0, -30.1],
+        "id": [1, 2, 3, 4], "state": [43, 43, 43, 42], "region_id": [1, 1, 2, 2], "latitude": [-29.0, -29.2, -30.0, -30.1],
         "longitude": [-51.0, -51.1, -52.0, -52.2], "altitude": [10.0, 700.0, 50.0, 90.0], "area": [100.0, 900.0, 300.0, 50.0],
     })
     pl.DataFrame({"municipality": [1, 2, 3, 4], "neighbour": [2, 1, 4, 3]}).write_parquet(tmp_path / "neighbours.parquet")
@@ -28,7 +28,8 @@ def series(tmp_path, monkeypatch):
     pl.DataFrame({"known_on": [date(2009, 1, 10), date(2012, 1, 10)], "oni": [0.5, -1.0]}).write_parquet(tmp_path / "ocean.parquet")
     monkeypatch.setattr(panel, "CLEAN", tmp_path)
     counts = rng.poisson(20, (4, WEEKS)).astype(float)
-    return panel.Series(weeks, places, counts, counts.copy(), np.full((4, WEEKS), 1e5), WEEKS - 1, WEEKS - 13)
+    trips = np.array([[0, 1, week, 3] for week in range(WEEKS)] + [[0, 0, week, 5] for week in range(WEEKS)])
+    return panel.Series(weeks, places, counts, counts.copy(), np.full((4, WEEKS), 1e5), trips, WEEKS - 1, WEEKS - 13)
 
 
 SHARES = {2012: np.array([0.2, 0.8, 0.95] + [1.0] * 10)}
@@ -45,6 +46,19 @@ def test_features_do_not_see_later_weeks(series):
     after = table(series)
     for name in before:
         np.testing.assert_allclose(before[name][:, :NOW + 1], after[name][:, :NOW + 1], err_msg=name)
+
+
+def test_infection_routes_of_the_season_stay_hidden(series):
+    before = table(series)
+    start = next(i for i, week in enumerate(series.weeks) if panel.season_of(week) == panel.season_of(series.weeks[NOW]))
+    series.trips = np.vstack([series.trips, [[2, 3, week, 500] for week in range(start - panel.MAX_DELAY, WEEKS)]])
+    after = table(series)
+    for name in ("flow_4", "flow_growth", "local_share", "past_local"):
+        np.testing.assert_allclose(before[name][:, :NOW + 1], after[name][:, :NOW + 1], err_msg=name)
+
+
+def test_streak_counts_weeks_in_a_row():
+    assert panel.streak(np.array([[True, True, False, True]])).tolist() == [[1, 2, 0, 1]]
 
 
 def test_climate_does_not_see_later_weeks(series):

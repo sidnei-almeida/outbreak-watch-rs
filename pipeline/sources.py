@@ -14,6 +14,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
+from itertools import product
 from pathlib import Path
 
 RAW = Path("data/raw")
@@ -23,10 +24,16 @@ IBGE = "https://servicodados.ibge.gov.br/api"
 ALERTS = "https://info.dengue.mat.br/api/alertcity"
 POWER = "https://power.larc.nasa.gov/api/temporal/daily/regional"
 TODAY = date.today()
+# The forecast is for Rio Grande do Sul. Santa Catarina and Paraná are there to learn from: they had more and earlier
+# epidemics, and dengue often enters the state through their border.
 STATE = 43
+STATES = (43, 42, 41)
 FIRST_YEAR = 2010
-# The state's bounding box, with a margin for the climate grid.
-BOX = {"latitude-min": -34, "latitude-max": -26.5, "longitude-min": -58, "longitude-max": -49}
+# The three states with a margin, in two boxes because NASA answers at most ten degrees at a time.
+BOXES = {
+    "": {"latitude-min": -34, "latitude-max": -26.5, "longitude-min": -58, "longitude-max": -49},
+    "north-": {"latitude-min": -29.5, "latitude-max": -22, "longitude-min": -55, "longitude-max": -47.5},
+}
 CLIMATE = ("T2M", "T2M_MIN", "RH2M", "PRECTOTCORR")
 # Health portals turn away clients that do not look like a browser.
 HEADERS = {"User-Agent": "Mozilla/5.0"}
@@ -85,7 +92,7 @@ def alerts() -> list[tuple]:
 
     Settled years are asked for once. The last two change as late records arrive."""
     split = TODAY.year - 2
-    codes = [item["id"] for item in json.loads((RAW / "places/municipalities.json").read_text())]
+    codes = [item["id"] for item in json.loads((RAW / "places/south-municipalities.json").read_text())]
     jobs = []
     for code in codes:
         for name, first, last in (("settled", FIRST_YEAR, split), ("recent", split + 1, TODAY.year)):
@@ -116,13 +123,12 @@ def mpox() -> list[tuple]:
 
 def climate() -> list[tuple]:
     """One file per year and variable. The current year comes whole each time: NASA fills the last days late."""
-    box = "&".join(f"{key}={value}" for key, value in BOX.items())
     jobs = []
-    for year in range(FIRST_YEAR - 1, TODAY.year + 1):
-        end = min(date(year, 12, 31), TODAY)
-        for variable in CLIMATE:
+    for (prefix, limits), year, variable in product(BOXES.items(), range(FIRST_YEAR - 1, TODAY.year + 1), CLIMATE):
+            box = "&".join(f"{key}={value}" for key, value in limits.items())
+            end = min(date(year, 12, 31), TODAY)
             url = f"{POWER}?parameters={variable}&community=AG&{box}&start={year}0101&end={end:%Y%m%d}&format=CSV"
-            path = RAW / f"climate/{year}-{variable}.csv"
+            path = RAW / f"climate/{prefix}{year}-{variable}.csv"
             settled = (TODAY - end).days > 90
             if not settled:
                 path.unlink(missing_ok=True)
@@ -135,7 +141,7 @@ def elevations(url: str, path: Path) -> str:
     if path.exists():
         return f"kept        {path.name}"
     with (RAW / "places/towns.csv").open(encoding="utf-8-sig") as file:
-        towns = [row for row in csv.DictReader(file) if row["codigo_uf"] == str(STATE)]
+        towns = [row for row in csv.DictReader(file) if int(row["codigo_uf"]) in STATES]
     found = {}
     for start in range(0, len(towns), 100):
         part = towns[start:start + 100]
@@ -148,14 +154,15 @@ def elevations(url: str, path: Path) -> str:
 
 def places() -> list[tuple]:
     folder = RAW / "places"
+    states = ",".join(map(str, STATES))
+    shapes = "formato=application/vnd.geo%2Bjson&intrarregiao=municipio&qualidade"
     return [
-        (once, f"{IBGE}/v1/localidades/estados/{STATE}/municipios", folder / "municipalities.json"),
-        (once, f"{IBGE}/v3/malhas/estados/{STATE}?formato=application/vnd.geo%2Bjson&qualidade=maxima&intrarregiao=municipio",
-         folder / "borders.geojson"),
-        (once, f"{IBGE}/v3/malhas/estados/{STATE}?formato=application/vnd.geo%2Bjson&qualidade=minima&intrarregiao=municipio",
-         folder / "borders-light.geojson"),
-        (once, f"{IBGE}/v3/agregados/6579/periodos/all/variaveis/9324?localidades=N6[N3[{STATE}]]", folder / "population.json"),
-        (once, f"{IBGE}/v3/agregados/4714/periodos/2022/variaveis/93|6318|614?localidades=N6[N3[{STATE}]]", folder / "census.json"),
+        (once, f"{IBGE}/v1/localidades/estados/{states.replace(',', '%7C')}/municipios", folder / "south-municipalities.json"),
+        # 4 is Brazil's South Region, which is these three states.
+        (once, f"{IBGE}/v3/malhas/regioes/4?{shapes}=maxima", folder / "south-borders.geojson"),
+        (once, f"{IBGE}/v3/malhas/estados/{STATE}?{shapes}=minima", folder / "borders-light.geojson"),
+        (once, f"{IBGE}/v3/agregados/6579/periodos/all/variaveis/9324?localidades=N6[N3[{states}]]", folder / "south-population.json"),
+        (once, f"{IBGE}/v3/agregados/4714/periodos/2022/variaveis/93|6318|614?localidades=N6[N3[{states}]]", folder / "south-census.json"),
         (once, f"{BUCKET}/dbgeral/macroregiao_de_saude_csv.zip", folder / "health-regions.csv.zip"),
         # The coordinates of each town, not of the middle of its territory.
         (once, "https://raw.githubusercontent.com/kelvins/municipios-brasileiros/main/csv/municipios.csv", folder / "towns.csv"),
@@ -180,7 +187,7 @@ def main(names: list[str]) -> None:
         results = list(pool.map(run, jobs))
     if not names or "places" in names:
         # It needs the list of towns, so it comes after the others.
-        results.append(elevations("https://api.open-meteo.com/v1/elevation", RAW / "places/elevations.json"))
+        results.append(elevations("https://api.open-meteo.com/v1/elevation", RAW / "places/south-elevations.json"))
     kept = sum(result.startswith("kept") for result in results)
     print(json.dumps({"files": len(results), "kept": kept, "downloaded": len(results) - kept}))
 

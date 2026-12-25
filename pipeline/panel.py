@@ -17,7 +17,7 @@ import polars as pl
 
 from pipeline.clean import CLEAN, week_of
 from pipeline.places import distances
-from pipeline.sources import FIRST_YEAR, RAW, TODAY
+from pipeline.sources import FIRST_YEAR, RAW
 
 FIRST_WEEK = date(FIRST_YEAR, 1, 3)
 WEEK = timedelta(days=7)
@@ -31,6 +31,11 @@ MAX_DELAY = 12
 # In 2010 the records were typed in all at once, months later.
 FIRST_SEASON_ON_TIME = 2015
 SEED = 7
+# Kilometres that mean "nowhere near".
+FAR = 1000
+# People added to every town at the rate of its state, and cases added to its network at the pull of bigger, closer cities.
+STEADY = 5000
+FLOW_PRIOR = 20
 
 
 @dataclass
@@ -40,6 +45,7 @@ class Series:
     signal: np.ndarray  # notifications, by municipality and week of first symptom
     truth: np.ndarray  # probable cases, the same way
     population: np.ndarray
+    trips: np.ndarray  # one row per home, place of infection and week, with the number of cases
     last_signal: int  # the last week that the signal covers
     last_truth: int  # the last week whose probable cases are settled
 
@@ -66,8 +72,10 @@ def notifications() -> pl.DataFrame:
     return pl.concat(parts).unique(["municipality", "week"])
 
 
-def records(folder: Path = CLEAN / "dengue") -> pl.DataFrame:
-    return pl.concat([pl.read_parquet(path) for path in sorted(folder.glob("*.parquet"))]).with_columns(week=week_of("onset"))
+def records(state: int | None = None, folder: Path = CLEAN / "dengue") -> pl.DataFrame:
+    return pl.concat([pl.read_parquet(path) for path in sorted(folder.glob("*.parquet"))]).filter(
+        pl.lit(True) if state is None else pl.col("municipality") // 10_000 == state
+    ).with_columns(week=week_of("onset"))
 
 
 def load() -> Series:
@@ -80,9 +88,17 @@ def load() -> Series:
     probable = cases.filter(pl.col("result") != "discarded").group_by("municipality", "week").agg(cases=pl.len())
     people = pl.read_parquet(CLEAN / "population.parquet").pivot("year", index="municipality", values="population").sort("municipality")
     by_year = {int(year): people[year].to_numpy() for year in people.columns if year != "municipality"}
+    row = {code: i for i, code in enumerate(places["id"])}
+    trips = (
+        cases.filter((pl.col("result") != "discarded") & pl.col("infected_at").is_in(list(row)) & pl.col("municipality").is_in(list(row)))
+        .group_by("municipality", "infected_at", "week").agg(cases=pl.len())
+        .select(pl.col("municipality", "infected_at").replace_strict(row, return_dtype=pl.Int64),
+                (pl.col("week") - FIRST_WEEK).dt.total_days() // 7, pl.col("cases").cast(pl.Int64))
+        .filter(pl.col("week") >= 0).sort("municipality", "infected_at", "week").to_numpy()
+    )
     return Series(
         weeks, places, grid(alerts, places, len(weeks), "cases"), grid(probable, places, len(weeks), "cases"),
-        np.stack([by_year[week.year] for week in weeks], axis=1).astype(float), last_signal, week_index(made) - MAX_DELAY,
+        np.stack([by_year[week.year] for week in weeks], axis=1).astype(float), trips, last_signal, week_index(made) - MAX_DELAY,
     )
 
 
@@ -178,8 +194,39 @@ def features(series: Series, seen: np.ndarray, shares: dict[int, np.ndarray]) ->
         out[f"{name}_growth"] = np.log((matrix @ recent + 1) / (matrix @ before + 1))
         out[f"{name}_active"] = matrix @ (now[4] > 0) / np.maximum(matrix.sum(axis=1), 1)[:, None]
     out["visitors"] = np.log1p(pull @ expected)
-    out["state_4"] = np.broadcast_to(rate(expected.sum(axis=0), people.sum(axis=0)), (places, weeks))
-    out["state_growth"] = np.broadcast_to(np.log((recent.sum(axis=0) + 1) / (before.sum(axis=0) + 1)), (places, weeks))
+    state = series.places["state"].to_numpy()
+    whole = (state[:, None] == state).astype(float)
+    out["state_4"] = rate(whole @ expected, whole @ people)
+    out["state_growth"] = np.log((whole @ recent + 1) / (whole @ before + 1))
+
+    # Who gives dengue to whom, learned from where past patients caught it.
+    out |= flow_features(series, expected, recent, before, pull)
+
+    # The front of the epidemic: how close it is, and how much of the surroundings it has taken.
+    burning = is_outbreak(expected, people)
+    reach = np.where(np.eye(places, dtype=bool), np.inf, away)
+    out["front_distance"] = np.log(np.stack([
+        np.minimum(reach[:, burning[:, w]].min(axis=1, initial=np.inf), FAR) for w in range(weeks)], axis=1))
+    for km in (50, 100, 200):
+        inside = (reach <= km).astype(float)
+        out[f"within_{km}"] = rate(inside @ expected, np.maximum(inside @ people, 1))
+        out[f"burning_{km}"] = inside @ burning / np.maximum(inside.sum(axis=1), 1)[:, None]
+
+    # A tiny town's rate jumps with a single case, so it leans on the rate around it until it has cases of its own.
+    around = (whole @ expected) / (whole @ people)
+    out["steady_rate"] = np.log1p((expected + around * STEADY) / (people + STEADY) * 1e5)
+    # How far from its own normal: the same weeks of the five years before.
+    usual = np.zeros_like(expected)
+    for year in range(1, 6):
+        shift = 52 * year
+        usual[:, shift:] += rolling(series.signal, 4)[:, :-shift] / 5
+    out["above_normal"] = np.log((expected + 1) / (usual + 1))
+    out["weeks_in_a_row"] = streak(seen[:, :, 1] > 0)
+    start = np.array([(week - date(season_of(week) - 1, 10, 1)).days // 7 for week in series.weeks]).clip(0)
+    total = np.cumsum(np.pad(series.signal, ((0, 0), (1, 0))), axis=1)
+    index = np.arange(weeks)
+    # Settled weeks of this season, then the newest ones as they were seen.
+    out["season_so_far"] = rate(np.maximum(total[:, np.maximum(index - 11, 0)] - total[:, np.maximum(index - start, 0)], 0) + now[12])
 
     # Past epidemics: they left people immune, and they show where the mosquito lives.
     settled = np.zeros_like(series.signal)
@@ -197,6 +244,39 @@ def features(series: Series, seen: np.ndarray, shares: dict[int, np.ndarray]) ->
     out["density"] = np.log(people / series.places["area"].to_numpy()[:, None])
     angle = np.array([2 * np.pi * day.timetuple().tm_yday / 365.25 for day in series.weeks])
     out["season_sin"], out["season_cos"] = (np.broadcast_to(f(angle), (places, weeks)) for f in (np.sin, np.cos))
+    return out
+
+
+def streak(active: np.ndarray) -> np.ndarray:
+    """For how many weeks in a row it has been true, counting this one."""
+    out = np.zeros(active.shape)
+    for w in range(active.shape[1]):
+        out[:, w] = (out[:, w - 1] + 1 if w else 1) * active[:, w]
+    return out
+
+
+def flow_features(series: Series, expected: np.ndarray, recent: np.ndarray, before: np.ndarray, pull: np.ndarray) -> dict[str, np.ndarray]:
+    """Each season uses the infections of earlier ones. Towns with few known cases lean on size and distance."""
+    places, weeks = series.signal.shape
+    guess = pull * series.population[:, -1]
+    guess /= guess.sum(axis=1, keepdims=True)
+    out = {name: np.zeros((places, weeks)) for name in ("flow_4", "flow_growth", "local_share", "past_local")}
+    seasons = np.array([season_of(week) for week in series.weeks])
+    for year in np.unique(seasons):
+        here = seasons == year
+        # Investigations end weeks after the notification, so the last three months before the season stay out.
+        home, place, week, count = series.trips.T
+        settled = week < np.flatnonzero(here)[0] - MAX_DELAY
+        known = np.zeros((places, places))
+        np.add.at(known, (home[settled], place[settled]), count[settled])
+        local = np.diag(known).copy()
+        away = known - np.diag(local)
+        share = (away + guess * FLOW_PRIOR) / (away.sum(axis=1, keepdims=True) + FLOW_PRIOR)
+        base = np.maximum(share @ series.population[:, here], 1)
+        out["flow_4"][:, here] = np.log1p(share @ (expected[:, here] / series.population[:, here]) * 1e5)
+        out["flow_growth"][:, here] = np.log((share @ recent[:, here] + 1) / (share @ before[:, here] + 1))
+        out["local_share"][:, here] = ((local + 1) / (local + away.sum(axis=1) + 2))[:, None]
+        out["past_local"][:, here] = np.log1p(local[:, None] / base * 1e5)
     return out
 
 
@@ -247,7 +327,3 @@ def targets(series: Series) -> tuple[np.ndarray, np.ndarray]:
 
 def is_outbreak(cases: np.ndarray, people: np.ndarray) -> np.ndarray:
     return (cases >= OUTBREAK_CASES) & (cases / people * 1e5 >= OUTBREAK_RATE)
-
-
-def today_index() -> int:
-    return week_index(TODAY)

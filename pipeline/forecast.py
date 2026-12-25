@@ -25,6 +25,7 @@ from sklearn.preprocessing import StandardScaler
 
 from pipeline.clean import CLEAN
 from pipeline.panel import AHEAD, MAX_DELAY, as_seen, features, is_outbreak, load, records, reported_share, season_of, targets
+from pipeline.sources import STATE
 
 RESULTS = Path("research/results")
 # Three years of history come before the first example.
@@ -50,32 +51,41 @@ def line() -> object:
 
 def dataset() -> dict:
     series = load()
-    shares = reported_share(records())
+    shares = reported_share(records(STATE))
     table = features(series, as_seen(series, shares), shares)
     ahead, outbreak = targets(series)
     names = list(table)
     x = np.stack([table[name] for name in names], axis=2).astype(np.float32)
     seasons = np.array([season_of(week) for week in series.weeks])
     already = is_outbreak(np.expm1(table["cases_4"]), series.population)
-    return {"series": series, "last_truth": series.last_truth, "x": x, "names": names,
+    home = series.places["state"].to_numpy() == STATE
+    return {"series": series, "home": home, "last_truth": series.last_truth, "x": x, "names": names,
             "used": [name for name in names if name not in LEFT_OUT], "ahead": ahead, "outbreak": outbreak, "seasons": seasons, "already": already}
 
 
-def rows(data: dict, weeks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    return data["x"][:, weeks].reshape(-1, data["x"].shape[2]), data["outbreak"][:, weeks].reshape(-1)
+def rows(data: dict, weeks: np.ndarray, places: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """One row per municipality and week. The models learn from the three states."""
+    x, y = data["x"][:, weeks], data["outbreak"][:, weeks]
+    if places is not None:
+        x, y = x[places], y[places]
+    return x.reshape(-1, x.shape[2]), y.reshape(-1)
 
 
-def test_season(data: dict, season: int) -> dict:
+def test_season(data: dict, season: int, simple: bool = True) -> dict:
     """The predictions of every method for one season."""
     index = np.arange(len(data["seasons"]))
     test = index[(data["seasons"] == season) & (index + AHEAD <= data["last_truth"])]
     # The last examples need their four weeks to be over, and their records to have arrived.
     train = index[(index >= FIRST_EXAMPLE) & (index < test[0] - AHEAD - MAX_DELAY)]
-    (x, y), (x_test, y_test) = rows(data, train), rows(data, test)
+    learn = data["home"] if data.get("only_home") else None
+    home = np.flatnonzero(data["home"])
+    (x, y), (x_test, y_test) = rows(data, train, learn), rows(data, test, data["home"])
     columns = {"calendar": CALENDAR, "current": CURRENT, "line": data["used"], "trees": data["used"]}
-    out = {"season": np.full(len(y_test), season), "outbreak": y_test, "already": data["already"][:, test].reshape(-1),
-           "municipality": np.repeat(np.arange(data["x"].shape[0]), len(test)), "week": np.tile(test, data["x"].shape[0])}
+    out = {"season": np.full(len(y_test), season), "outbreak": y_test, "already": data["already"][home][:, test].reshape(-1),
+           "municipality": np.repeat(home, len(test)), "week": np.tile(test, len(home))}
     for name, used in columns.items():
+        if name in ("calendar", "current") and not simple:
+            continue
         use = [data["names"].index(column) for column in used]
         model = trees() if name == "trees" else line()
         out[name] = model.fit(x[:, use], y).predict_proba(x_test[:, use])[:, 1]
@@ -97,8 +107,8 @@ def backtest(data: dict, seasons=TEST_SEASONS) -> dict:
     """Each season in its own process. They are started clean, because copies of a process with threads can freeze."""
     os.environ["OMP_NUM_THREADS"] = str(max(1, (os.cpu_count() or 4) // WORKERS))
     with TemporaryDirectory() as folder:
-        for name in ("x", "outbreak", "seasons", "already", "last_truth", "names", "used"):
-            np.save(f"{folder}/{name}.npy", np.asarray(data[name]))
+        for name in ("x", "outbreak", "seasons", "already", "last_truth", "names", "used", "home", "only_home"):
+            np.save(f"{folder}/{name}.npy", np.asarray(data.get(name, False)))
         with ProcessPoolExecutor(WORKERS, mp_context=get_context("spawn")) as pool:
             parts = list(pool.map(_run, [folder] * len(seasons), seasons))
     return {key: np.concatenate([part[key] for part in parts]) for key in parts[0]}
@@ -110,14 +120,14 @@ def current(data: dict) -> pl.DataFrame:
     index = np.arange(len(data["seasons"]))
     x, y = rows(data, index[(index >= FIRST_EXAMPLE) & (index + AHEAD <= series.last_truth)])
     use = [data["names"].index(name) for name in data["used"]]
-    now = data["x"][:, series.last_signal][:, use]
+    home, last = data["home"], series.last_signal
+    now = data["x"][home, last][:, use]
     chance = np.mean([model.fit(x[:, use], y).predict_proba(now)[:, 1] for model in (trees(), line())], axis=0)
-    people = series.population[:, series.last_signal]
     return pl.DataFrame({
-        "municipality": series.places["id"], "last_week": [series.weeks[series.last_signal]] * len(chance),
-        "chance": chance.round(4), "already": data["already"][:, series.last_signal],
-        "cases": series.signal[:, series.last_signal - AHEAD + 1:series.last_signal + 1].sum(axis=1).astype(int),
-        "population": people.astype(int),
+        "municipality": series.places["id"].filter(pl.Series(home)), "last_week": [series.weeks[last]] * len(chance),
+        "chance": chance.round(4), "already": data["already"][home, last],
+        "cases": series.signal[home, last - AHEAD + 1:last + 1].sum(axis=1).astype(int),
+        "population": series.population[home, last].astype(int),
     })
 
 

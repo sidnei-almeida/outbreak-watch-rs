@@ -1,4 +1,4 @@
-"""The 497 municipalities: population, altitude, health region, neighbours, and the weekly climate of each one.
+"""The 1,191 municipalities of the South Region: population, altitude, health region, neighbours, and the weekly climate of each one.
 
 Usage: uv run python -m pipeline.places
 """
@@ -13,10 +13,10 @@ import numpy as np
 import polars as pl
 
 from pipeline.clean import CLEAN, week_of
-from pipeline.sources import CLIMATE, FIRST_YEAR, RAW, STATE, TODAY
+from pipeline.sources import CLIMATE, FIRST_YEAR, RAW, STATES, TODAY
 
 FOLDER = RAW / "places"
-MUNICIPALITIES = 497
+MUNICIPALITIES = 1191
 EARTH = 6371
 MISSING = -999
 
@@ -26,22 +26,22 @@ def regions() -> dict[int, tuple[int, str, str]]:
         text = archive.read(archive.namelist()[0]).decode("utf-8-sig", "replace")
     return {
         int(row["cod_municipio"]): (int(row["cod_regiao_de_saude"]), row["regiao_de_saude"].title(), row["macrorregiao_de_saude"].title())
-        for row in csv.DictReader(io.StringIO(text), delimiter=";") if row["co_uf"] == str(STATE)
+        for row in csv.DictReader(io.StringIO(text), delimiter=";") if int(row["co_uf"]) in STATES
     }
 
 
 def municipalities() -> pl.DataFrame:
     """Health records use the code without its last digit, so that is the key here too."""
-    names = {row["id"]: row["nome"] for row in json.loads((FOLDER / "municipalities.json").read_text())}
+    names = {row["id"]: row["nome"] for row in json.loads((FOLDER / "south-municipalities.json").read_text())}
     with (FOLDER / "towns.csv").open(encoding="utf-8-sig") as file:
-        towns = {int(row["codigo_ibge"]): row for row in csv.DictReader(file) if row["codigo_uf"] == str(STATE)}
-    altitude = json.loads((FOLDER / "elevations.json").read_text())
+        towns = {int(row["codigo_ibge"]): row for row in csv.DictReader(file) if int(row["codigo_uf"]) in STATES}
+    altitude = json.loads((FOLDER / "south-elevations.json").read_text())
     census = {item["id"]: {int(s["localidade"]["id"]): s["serie"]["2022"] for s in item["resultados"][0]["series"]}
-              for item in json.loads((FOLDER / "census.json").read_text())}
+              for item in json.loads((FOLDER / "south-census.json").read_text())}
     region = regions()
     data = pl.DataFrame([
         {
-            "id": code // 10, "ibge": code, "name": name,
+            "id": code // 10, "ibge": code, "name": name, "state": code // 100_000,
             "region_id": region[code // 10][0], "region": region[code // 10][1], "macroregion": region[code // 10][2],
             "latitude": float(towns[code]["latitude"]), "longitude": float(towns[code]["longitude"]),
             "altitude": float(altitude[str(code)]), "area": float(census["6318"][code]),
@@ -56,9 +56,9 @@ def municipalities() -> pl.DataFrame:
 def population() -> pl.DataFrame:
     """One value per year. The estimates made between two censuses drifted, so only the solid years count: the first
     one after the 2010 census, the 2022 census and those after it. The years in between follow a straight line."""
-    series = json.loads((FOLDER / "population.json").read_text())[0]["resultados"][0]["series"]
+    series = json.loads((FOLDER / "south-population.json").read_text())[0]["resultados"][0]["series"]
     census = {s["localidade"]["id"]: int(s["serie"]["2022"])
-              for s in json.loads((FOLDER / "census.json").read_text())[0]["resultados"][0]["series"]}
+              for s in json.loads((FOLDER / "south-census.json").read_text())[0]["resultados"][0]["series"]}
     years = np.arange(FIRST_YEAR, TODAY.year + 2)
     rows = []
     for item in series:
@@ -76,7 +76,7 @@ def population() -> pl.DataFrame:
 def neighbours() -> pl.DataFrame:
     """Two municipalities are neighbours when their borders share at least two points of the same map."""
     owners = defaultdict(set)
-    for feature in json.loads((FOLDER / "borders.geojson").read_text())["features"]:
+    for feature in json.loads((FOLDER / "south-borders.geojson").read_text())["features"]:
         shape, code = feature["geometry"], int(feature["properties"]["codarea"]) // 10
         polygons = shape["coordinates"] if shape["type"] == "MultiPolygon" else [shape["coordinates"]]
         for x, y in (point for polygon in polygons for ring in polygon for point in ring):
@@ -105,7 +105,7 @@ def climate(data: pl.DataFrame) -> pl.DataFrame:
         days = pl.concat([
             pl.read_csv(io.StringIO(path.read_text().split("-END HEADER-\n")[1]), schema_overrides={variable: pl.Float64})
             for path in sorted((RAW / "climate").glob(f"*-{variable}.csv"))
-        ]).filter(pl.col(variable) > MISSING + 1)
+        ]).unique(["LAT", "LON", "YEAR", "DOY"]).filter(pl.col(variable) > MISSING + 1)
         days = days.with_columns(day=pl.date("YEAR", 1, 1) + pl.duration(days=pl.col("DOY") - 1))
         # A week with one or two missing days is still a fair average. With more, it is left out.
         weeks = days.group_by("LAT", "LON", week=week_of("day")).agg(pl.mean(variable), n=pl.len()).filter(pl.col("n") >= 5).drop("n")

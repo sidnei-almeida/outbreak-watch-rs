@@ -1,4 +1,4 @@
-"""Raw files -> tidy Parquet for Rio Grande do Sul.
+"""Raw files -> tidy Parquet. Dengue covers the three southern states, the rest only Rio Grande do Sul.
 
 Each case keeps two dates: when the symptoms began and when the record was typed into the system.
 With both, `pipeline.forecast` can see the past as it looked at the time, before late records arrived.
@@ -15,10 +15,11 @@ from pathlib import Path
 
 import polars as pl
 
-from pipeline.sources import RAW, STATE
+from pipeline.sources import RAW, STATE, STATES
 
 CLEAN = Path("data/clean")
 STATE_CODE = str(STATE)
+STATE_CODES = [str(state) for state in STATES]
 # Days between the first symptom and the notification. Longer waits are mistakes in the year.
 MAX_WAIT = 180
 DENGUE_CLASS = {"10": "confirmed", "11": "confirmed", "12": "confirmed", "5": "discarded", "8": "inconclusive",
@@ -80,8 +81,10 @@ def dengue_year(source: Path, target: Path) -> None:
         data = scan(unzip(source, folder))
         # The date of typing only exists in the newest years.
         entered = as_date("DT_DIGITA") if "DT_DIGITA" in data.collect_schema() else pl.lit(None, pl.Date)
-        cases = data.filter(code("ID_MN_RESI").str.starts_with(STATE_CODE)).select(
+        cases = data.filter(code("ID_MN_RESI").str.slice(0, 2).is_in(STATE_CODES)).select(
             municipality=code("ID_MN_RESI").str.slice(0, 6).cast(pl.Int32),
+            # Where the investigation says the mosquito was, which is not always where the person lives.
+            infected_at=code("COMUNINF").str.slice(0, 6).cast(pl.Int32, strict=False),
             onset=as_date("DT_SIN_PRI"), notified=as_date("DT_NOTIFIC"), entered=entered,
             result=code("CLASSI_FIN").replace_strict(DENGUE_CLASS, default="open"),
             by_laboratory=code("CRITERIO") == "1",
