@@ -14,10 +14,12 @@ function useBar(box?: React.RefObject<HTMLDivElement | null>) {
       el.toggleAttribute("data-on", all > seen + 2);
       el.style.setProperty("--from", `${from * STEP}px`); el.style.setProperty("--to", `${(from + many) * STEP}px`);
     };
-    const target = page ? window : view, sizes = new ResizeObserver(set);
-    target.addEventListener("scroll", set, { passive: true }); sizes.observe(page ? document.body : view); for (const child of page ? [] : view.children) sizes.observe(child);
+    const target = page ? window : view, sizes = new ResizeObserver(set), look = () => { sizes.disconnect(); sizes.observe(page ? document.body : view); for (const child of page ? [] : view.children) sizes.observe(child); };
+    // What comes in later, such as the details of another place, has a height of its own.
+    const comers = new MutationObserver(look);
+    target.addEventListener("scroll", set, { passive: true }); look(); if (!page) comers.observe(view, { childList: true });
     set();
-    return () => { target.removeEventListener("scroll", set); sizes.disconnect(); };
+    return () => { target.removeEventListener("scroll", set); sizes.disconnect(); comers.disconnect(); };
   }, [find]);
   const follow = (e: React.PointerEvent) => {
     const view = find(), box = bar.current!.getBoundingClientRect();
