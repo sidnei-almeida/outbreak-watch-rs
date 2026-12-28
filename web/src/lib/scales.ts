@@ -48,7 +48,7 @@ export function rateBands({ t, rate }: Say, values: number[]): { from: number; c
 }
 
 /** What a forecast is about depends on how common the disease is: a level that is high for it, or a single case. */
-export type Event = "outbreak" | "surge" | "case";
+type Event = "outbreak" | "surge" | "case";
 type About = { event: Event; /** The chance that is worth an alert. Lower ones came true too seldom in the test (research/alerts.md). */ alert: number; /** The month that its seasons start in. */ season: 1 | 10; /** For diseases whose peaks would flatten every other year. */ log: boolean; /** The first year that says what is usual. */ usual?: number };
 export const DISEASE: Record<Disease, About> = {
   dengue: { event: "outbreak", alert: 0.2, season: 10, log: true },
