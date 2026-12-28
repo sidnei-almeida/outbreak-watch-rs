@@ -34,6 +34,3 @@ export function column(step: number, { pitch, gap }: Board): { wide: number; acr
   const across = Math.floor((step * 0.86 + gap) / pitch);
   return across > 1 ? { wide: across * pitch - gap, across } : { wide: Math.max(whole(1), whole(step - Math.max(whole(1), step * 0.24))), across: 1 };
 }
-
-/** A number on the side of a chart: short, because the exact ones are one move away. */
-export const brief = (n: number) => (n >= 1000 ? `${String(Math.round(n / 100) / 10).replace(".", ",")} mil` : String(n));

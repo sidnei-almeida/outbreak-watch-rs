@@ -8,6 +8,8 @@ import type { AllScores } from "@/lib/situation";
 // The data changes twice a week, so one reading an hour is plenty and keeps the database asleep.
 export const dynamic = "force-static";
 export const revalidate = 3600;
+/** There are two languages, and nothing else to keep ready here. */
+export const dynamicParams = false;
 
 export default async function Page() {
   return <Dashboard data={await readSnapshot()} scores={{ dengue: { region: regions, municipality: municipalities }, others } as unknown as AllScores} />;

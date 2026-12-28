@@ -1,24 +1,24 @@
 "use client";
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { count } from "@/lib/format";
 import { Icon } from "./Icon";
+import { useSay } from "./Say";
 import { Scroll } from "./Scroll";
 
-export type Named = { id: number; name: string; within: string; /** The names of the places inside it. */ inside?: string[] };
+export type Named = { id: number; name: string; within: string; /** The same in as few words as possible. */ short: string; /** The names of the places inside it. */ inside?: string[]; /** Another name that a search may use. */ also?: string };
 export type Column<T> = { key: string; title: string; value?: (row: T) => number; cell: (row: T) => React.ReactNode; className?: string };
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** What a search says about a place: nothing when it does not match, its own name when it does, or the city inside it that was meant. */
-export function match(place: Named, query: string): { inside?: string } | null {
+export function match(place: Omit<Named, "short">, query: string): { inside?: string } | null {
   const wanted = plain(query.trim());
-  if (!wanted || plain(`${place.name} ${place.within}`).includes(wanted)) return {};
+  if (!wanted || plain(`${place.name} ${place.within} ${place.also ?? ""}`).includes(wanted)) return {};
   const inside = place.inside?.find((n) => plain(n) === wanted) ?? place.inside?.find((n) => plain(n).startsWith(wanted)) ?? place.inside?.find((n) => plain(n).includes(wanted));
   return inside ? { inside } : null;
 }
 
 /** How well a search names a place: exactly, by a city inside it, by its beginning, or only in passing. */
-export function finder(query: string): (place: Named) => number {
+export function finder(query: string): (place: Omit<Named, "short">) => number {
   const wanted = plain(query.trim());
   return (place) => { const name = plain(place.name); return !wanted ? 0 : name === wanted ? 3 : place.inside?.some((n) => plain(n) === wanted) ? 2 : Number(name.startsWith(wanted)); };
 }
@@ -33,9 +33,10 @@ export function steps(e: React.KeyboardEvent<HTMLUListElement>) {
 type RowProps<T> = { row: T; /** The city inside it that the search found. */ inside?: string; on: boolean; columns: Column<T>[]; onSelect?: (id: number) => void };
 /** Choosing a place draws two rows again, not all 497. */
 const Row = memo(function Row<T extends Named>({ row, inside, on, columns, onSelect }: RowProps<T>) {
+  const { t } = useSay();
   return (
     <tr data-row={row.id} aria-selected={onSelect && on} onClick={() => onSelect?.(row.id)}>
-      <td className="name"><div>{onSelect ? <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(row.id); }}>{row.name}</button> : <span>{row.name}</span>}<small>{inside ? `inclui ${inside}` : row.within.replace("Região de ", "").replace(" regiões de saúde", " regiões")}</small></div></td>
+      <td className="name"><div>{onSelect ? <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(row.id); }}>{row.name}</button> : <span>{row.name}</span>}<small>{inside ? `${t("inclui", "includes")} ${inside}` : row.short}</small></div></td>
       {columns.map((c) => <td key={c.key} className={c.className ?? c.key}>{c.cell(row)}</td>)}
     </tr>
   );
@@ -45,7 +46,7 @@ const Row = memo(function Row<T extends Named>({ row, inside, on, columns, onSel
 export function Table<T extends Named>({ rows, columns, first, selected, onSelect }: {
   rows: T[]; columns: Column<T>[]; /** The column it starts sorted by. */ first: string; selected?: number | null; /** Without it, the rows are only read. */ onSelect?: (id: number) => void;
 }) {
-  const [query, setQuery] = useState("");
+  const { t } = useSay(), [query, setQuery] = useState("");
   const [sort, setSort] = useState({ key: first, down: true });
   const list = useRef<HTMLDivElement>(null);
   const shown = useMemo(() => {
@@ -77,7 +78,7 @@ export function Table<T extends Named>({ rows, columns, first, selected, onSelec
       <Search value={query} onChange={setQuery} found={shown.length} of={rows.length} onEnter={() => { if (shown[0]) onSelect?.(shown[0].id); }} />
       <Scroll view={list}>
         <table>
-          <thead><tr>{head("name", "Local", true)}{columns.map((c) => head(c.key, c.title, !!c.value, c.className ?? c.key))}</tr></thead>
+          <thead><tr>{head("name", t("Local", "Place"), true)}{columns.map((c) => head(c.key, c.title, !!c.value, c.className ?? c.key))}</tr></thead>
           <tbody onKeyDown={(e) => {
             const row = (e.target as Element).closest("tr"), next = e.key === "ArrowDown" ? row?.nextElementSibling : e.key === "ArrowUp" ? row?.previousElementSibling : null;
             if (next) { e.preventDefault(); next.querySelector("button")?.focus(); }
@@ -85,7 +86,7 @@ export function Table<T extends Named>({ rows, columns, first, selected, onSelec
             {shown.map((row) => <Row key={row.id} row={row} inside={match(row, query)?.inside} on={row.id === selected} columns={columns} onSelect={onSelect} />)}
           </tbody>
         </table>
-        {!shown.length && <p className="empty">Nenhum local com esse nome.</p>}
+        {!shown.length && <p className="empty">{t("Nenhum local com esse nome.", "No place by that name.")}</p>}
       </Scroll>
     </>
   );
@@ -93,7 +94,7 @@ export function Table<T extends Named>({ rows, columns, first, selected, onSelec
 
 /** A line of lights to write on. The lit ones are the share of places that still match, and the cursor is a block, as on a terminal. Slash goes to it. */
 export function Search({ value, onChange, found, of, onEnter }: { value: string; onChange: (value: string) => void; found: number; of: number; onEnter: () => void }) {
-  const label = "Buscar cidade ou região";
+  const { t, count } = useSay(), label = t("Buscar cidade ou região", "Find a town or region");
   const input = useRef<HTMLInputElement>(null), [at, setAt] = useState(0), place = () => setAt(input.current?.selectionStart ?? 0);
   useEffect(() => {
     const slash = (e: KeyboardEvent) => { if (e.key === "/" && !(e.target as Element).closest("input")) { e.preventDefault(); input.current?.focus(); } };
@@ -113,7 +114,7 @@ export function Search({ value, onChange, found, of, onEnter }: { value: string;
           }} />
         <i style={{ left: `${at}ch` }} aria-hidden />
       </span>
-      {value ? <button type="button" aria-label="Limpar a busca" onClick={() => { onChange(""); setAt(0); input.current?.focus(); }}><Icon name="close" size={1.5} /></button> : <kbd aria-hidden>/</kbd>}
+      {value ? <button type="button" aria-label={t("Limpar a busca", "Clear the search")} onClick={() => { onChange(""); setAt(0); input.current?.focus(); }}><Icon name="close" size={1.5} /></button> : <kbd aria-hidden>/</kbd>}
       <output>{count(found)}</output>
       <i className="gauge" style={{ "--steps": 120, "--part": `${of ? Math.ceil((found / of) * 120) / 1.2 : 0}%` } as React.CSSProperties} aria-hidden />
     </label>

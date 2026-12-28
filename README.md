@@ -33,7 +33,7 @@ Brazil publishes its disease records openly, but each one lives in a different f
 
 <a href="https://outbreak-watch-rs.vercel.app"><img src="docs/general.png" alt="The seven diseases side by side: a map of the regions with more than one alert, one line for each disease, and every region as a tile" width="100%"></a>
 
-> This is an independent study, not an official health alert. The dashboard is in Portuguese.
+> This is an independent study, not an official health alert. The dashboard speaks English and Portuguese, and opens in the language of the browser.
 
 ## Screens
 

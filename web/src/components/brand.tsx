@@ -1,6 +1,6 @@
-import { count, percent } from "@/lib/format";
-import { band, CALM_TONES, onScale, RISK, TONES } from "@/lib/scales";
+import { band, CALM_TONES, onScale, riskOf, TONES } from "@/lib/scales";
 import { Glyph, Num } from "./Glyph";
+import { useSay } from "./Say";
 
 /** The mark as pixels, seven by seven: a ring that keeps watch, and the first case in it. */
 const RING = [[2, 0], [3, 0], [4, 0], [1, 1], [0, 2], [6, 2], [0, 3], [6, 3], [0, 4], [6, 4], [1, 5], [5, 5], [2, 6], [3, 6], [4, 6]] as const, FIRST = [5, 1] as const;
@@ -23,7 +23,8 @@ export function Fact({ label, value, disc, wide, children }: { label: string; va
 
 /** The chance on a round panel of lights. The ring around it fills up along the scale, in its colours. */
 export function Dial({ chance, label, calm }: { chance: number; label: string; calm?: boolean }) {
-  return <Glyph across={37} text={percent(chance)} part={Math.max(0.02, onScale(chance))} tones={calm ? CALM_TONES : TONES} label={`${label}: ${percent(chance)}, ${band(RISK, chance).name.toLowerCase()}`} />;
+  const s = useSay(), { percent } = s;
+  return <Glyph across={37} text={percent(chance)} part={Math.max(0.02, onScale(chance))} tones={calm ? CALM_TONES : TONES} label={`${label}: ${percent(chance)}, ${band(riskOf(s), chance).name.toLowerCase()}`} />;
 }
 
 /** A level as a row of small lights. A chance has the colours of the map. */
@@ -37,7 +38,7 @@ export function Ruler({ items, dots }: { items: readonly { color: string; text: 
 }
 /** The same for a chance, with every colour in between. */
 export function HeatRuler() {
-  return <ul className="ruler heated">{RISK.map((r, i) => <li key={r.text}><i style={{ backgroundPosition: `${i * 25}% 0` }} />{r.text}</li>)}</ul>;
+  return <ul className="ruler heated">{riskOf(useSay()).map((r, i) => <li key={r.text}><i style={{ backgroundPosition: `${i * 25}% 0` }} />{r.text}</li>)}</ul>;
 }
 
 /** Up or down, in pixels. */
@@ -47,24 +48,25 @@ export function Arrow({ up, size = 9 }: { up: boolean; size?: number | string })
 
 /** A change between two counts, with its direction as a shape. */
 export function Move({ now, before }: { now: number; before: number }) {
+  const { t, count } = useSay();
   if (!now && !before) return <span className="move">–</span>;
   const ratio = before ? now / before - 1 : 1, way = Math.abs(ratio) < 0.005 ? "flat" : ratio > 0 ? "up" : "down";
   return (
     <span className={`move ${way}`}>
       {way !== "flat" && <Arrow up={way === "up"} />}
-      <span>{!before ? "novo" : now / before >= 10 ? `×${count(now / before)}` : `${way === "up" ? "+" : way === "down" ? "−" : ""}${Math.round(Math.abs(ratio) * 100)}%`}</span>
+      <span>{!before ? t("novo", "new") : now / before >= 10 ? `×${count(now / before)}` : `${way === "up" ? "+" : way === "down" ? "−" : ""}${Math.round(Math.abs(ratio) * 100)}%`}</span>
     </span>
   );
 }
 
-const LEVELS = ["Fraca", "Razoável", "Boa"];
-export function Confidence({ name }: { name: string }) {
-  const n = LEVELS.indexOf(name) + 1;
-  return <span className="confidence"><span aria-hidden>{LEVELS.map((l, i) => <i key={l} className={i < n ? "on" : ""} />)}</span>{name}</span>;
+/** How far to trust a forecast, in three lights. */
+export function Confidence({ trust }: { trust: 1 | 2 | 3 }) {
+  const { t } = useSay(), levels = [t("Fraca", "Weak"), t("Razoável", "Fair"), t("Boa", "Good")];
+  return <span className="confidence"><span aria-hidden>{levels.map((l, i) => <i key={l} className={i < trust ? "on" : ""} />)}</span>{levels[trust - 1]}</span>;
 }
 
 /** Three methods, one above the other, so that the distance between them is what is read. */
 export function ScoreLine({ model, calendar, current }: { model: number; calendar: number; current: number }) {
-  const two = (v: number) => v.toFixed(2).replace(".", ","), rows = [["Esta previsão", model, "mine"], ["Só os casos atuais", current, ""], ["Só a época do ano", calendar, ""]] as const;
-  return <ul className="score-line">{rows.map(([name, value, kind]) => <li key={name} className={kind}><span>{name}</span><Gauge part={value} steps={50} /><b>{two(value)}</b></li>)}</ul>;
+  const { t, score } = useSay(), rows = [[t("Esta previsão", "This forecast"), model, "mine"], [t("Só os casos atuais", "Current cases only"), current, ""], [t("Só a época do ano", "Time of year only"), calendar, ""]] as const;
+  return <ul className="score-line">{rows.map(([name, value, kind]) => <li key={name} className={kind}><span>{name}</span><Gauge part={value} steps={50} /><b>{score(value)}</b></li>)}</ul>;
 }

@@ -6,7 +6,7 @@ export type Reasons = { own_cases: number; surroundings: number; season: number;
 export type Base = {
   id: number;
   name: string;
-  /** For a municipality, its health region. For a region, its macroregion. */
+  /** For a municipality, the name of its health region. For a region, its number. */
   within: string;
   region: number;
   macroregion: string;

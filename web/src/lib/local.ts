@@ -1,5 +1,6 @@
 import { DISEASES } from "./places";
 import { isAlert, placesOf, signsOf, type Alert, type AllScores, type Place } from "./situation";
+import type { Say } from "./say";
 import type { Disease, Level, Snapshot } from "./types";
 
 /** Codes of municipalities have six digits, those of health regions five, and macroregions are counted from one. */
@@ -22,11 +23,11 @@ export const placeFor = (data: Snapshot, places: Place[], id: number | null): Pl
 export type Local = { d: Disease; place: Place; alerts: Alert[]; /** Past the limit, with a low forecast. */ note?: Alert; /** The place is a municipality, and the chance is the one of its region. */ lent: boolean };
 /** Whether the alerts of a municipality are those of its region. */
 export const fromRegion = ({ place, alerts }: Local) => levelOf(place.id) === "municipality" && alerts[0]?.level === "region";
-export function localsOf(data: Snapshot, scores: AllScores, id: number): Local[] {
+export function localsOf(s: Say, data: Snapshot, scores: AllScores, id: number): Local[] {
   const level = levelOf(id), region = regionOf(data, id);
   return DISEASES.map((d) => {
-    const place = placeFor(data, placesOf(data, d, d === "mpox" ? "region" : level, scores), id)!;
-    const signs = signsOf(data, d, level, scores).filter((a) => a.place && a.place.id === (d === "mpox" || a.level === level ? place.id : region)), alerts = signs.filter(isAlert);
+    const place = placeFor(data, placesOf(s, data, d, d === "mpox" ? "region" : level, scores), id)!;
+    const signs = signsOf(s, data, d, level, scores).filter((a) => a.place && a.place.id === (d === "mpox" || a.level === level ? place.id : region)), alerts = signs.filter(isAlert);
     return { d, place, lent: level === "municipality" && d !== "dengue" && d !== "mpox", alerts, note: alerts.length ? undefined : signs[0] };
   });
 }

@@ -6,6 +6,7 @@ import { LABEL, Stage, WAYS, type Flag } from "@/lib/stage";
 import type { Level } from "@/lib/types";
 import { SHAPES } from "./Alerts";
 import { Icon } from "./Icon";
+import { useSay } from "./Say";
 import { useSize, type Where } from "./ui";
 
 type Props = {
@@ -37,7 +38,7 @@ const NONE: Flag[] = [], NOWHERE: number[] = [];
  * The ranking beside it holds the same data for the keyboard.
  */
 export const StateMap = memo(function StateMap({ label, level, color, group, selected = NOWHERE, kin, alerts = NONE, lit = null, onSelect, onHover, top: above = 0, bottom: below = 0, zoom, quick = false }: Props) {
-  const [box, { width, height, unit }] = useSize<HTMLDivElement>(), names = useRef<SVGSVGElement>(null), stage = useRef<Stage>(null), [times, setTimes] = useState(1);
+  const { t } = useSay(), [box, { width, height, unit }] = useSize<HTMLDivElement>(), names = useRef<SVGSVGElement>(null), stage = useRef<Stage>(null), [times, setTimes] = useState(1);
   // A click comes with rounded coordinates, so the place is the one that was under the pointer when it went down.
   const pressed = useRef<number | null>(null), drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   // On a phone, what lies over the map elsewhere comes after it.
@@ -107,9 +108,9 @@ export const StateMap = memo(function StateMap({ label, level, color, group, sel
       </svg>
       {zoom && ready && (
         <div className="zoom" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onPointerMove={(e) => { e.stopPropagation(); leave(e); }}>
-          <button type="button" aria-label="Aproximar" onClick={() => stage.current?.closer(1.7)} disabled={times >= 7}><Icon name="plus" /></button>
-          <button type="button" aria-label="Afastar" onClick={() => stage.current?.closer(1 / 1.7)} disabled={times === 1}><Icon name="minus" /></button>
-          <button type="button" aria-label="Ver o estado inteiro" onClick={() => stage.current?.home()} disabled={times === 1}><Icon name="whole" /></button>
+          <button type="button" aria-label={t("Aproximar", "Zoom in")} onClick={() => stage.current?.closer(1.7)} disabled={times >= 7}><Icon name="plus" /></button>
+          <button type="button" aria-label={t("Afastar", "Zoom out")} onClick={() => stage.current?.closer(1 / 1.7)} disabled={times === 1}><Icon name="minus" /></button>
+          <button type="button" aria-label={t("Ver o estado inteiro", "See the whole state")} onClick={() => stage.current?.home()} disabled={times === 1}><Icon name="whole" /></button>
         </div>
       )}
     </div>

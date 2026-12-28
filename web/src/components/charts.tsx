@@ -2,17 +2,19 @@
 
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { scaleLinear, scaleLog, scaleSqrt } from "d3-scale";
-import { addWeeks, count, epiWeek, longDate, monthName, seasonOf, weeksBetween } from "@/lib/format";
-import { bars, board, brief, column, topOf, whole, type Bar, type Board } from "@/lib/led";
+import { addWeeks, epiWeek, seasonOf, weeksBetween } from "@/lib/format";
+import { bars, board, column, topOf, whole, type Bar, type Board } from "@/lib/led";
 import { C } from "@/lib/palette";
 import { monthsOf } from "@/lib/months";
-import { band, heatBands, REASONS } from "@/lib/scales";
+import type { Say } from "@/lib/say";
+import { band, heatBands, reasonsOf } from "@/lib/scales";
 import { smooth } from "@/lib/smooth";
 import type { Outlook, Reasons } from "@/lib/types";
 import { digits, Num } from "./Glyph";
+import { useSay } from "./Say";
 import { TipRows, useSize, useTip } from "./ui";
 
-export const weekTitle = (sunday: string) => `Semana ${epiWeek(sunday).week}, ${longDate(sunday)}`;
+export const weekTitle = (s: Say, sunday: string) => `${s.t("Semana", "Week")} ${epiWeek(sunday).week}, ${s.longDate(sunday)}`;
 
 /** A tiny run of weeks. The last one is still filling up, so it is fainter, unless they are all `whole`. */
 export function Spark({ values, width = 78, height = 18, whole = false }: { values: number[]; width?: number; height?: number; whole?: boolean }) {
@@ -30,7 +32,7 @@ export function Spark({ values, width = 78, height = 18, whole = false }: { valu
 const SIDE = 16;
 /** What pushed the chance up or down, from the strongest to the weakest. The bars leave the middle on the side they pushed to. */
 export function ReasonDots({ reasons }: { reasons: Reasons }) {
-  const rows = (Object.keys(REASONS) as (keyof Reasons)[]).map((key) => ({ key, value: reasons[key] })).sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
+  const s = useSay(), { t } = s, names = reasonsOf(s), rows = (Object.keys(names) as (keyof Reasons)[]).map((key) => ({ key, value: reasons[key] })).sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
   const most = Math.max(...rows.map((r) => Math.abs(r.value)), 2), bars = (cells: number[]) => cells.map((n) => `M${n * 5 - 1.5} -5h3v10h-3z`).join(""), all = Array.from({ length: SIDE * 2 }, (_, i) => (i < SIDE ? i - SIDE : i - SIDE + 1));
   return (
     <ul className="reasons">
@@ -38,9 +40,9 @@ export function ReasonDots({ reasons }: { reasons: Reasons }) {
         const lit = Math.abs(value) < 0.3 ? 0 : Math.max(1, Math.round((Math.abs(value) / most) * SIDE)), on = all.filter((n) => Math.sign(n) === Math.sign(value) && Math.abs(n) <= lit);
         return (
           <li key={key} className={value > 0 ? "rises" : "falls"}>
-            <span>{REASONS[key]}</span>
+            <span>{names[key]}</span>
             <svg viewBox={`${-SIDE * 5 - 2} -5 ${SIDE * 10 + 4} 10`} preserveAspectRatio="none" aria-hidden><path d={bars(all.filter((n) => !on.includes(n)))} className="off" /><path d="M-.5-5h1V5h-1z" className="middle" /><path d={bars(on)} className="on" /></svg>
-            <em>{!lit ? "neutro" : value > 0 ? (value > 1.5 ? "sobe muito" : "sobe") : value < -1.5 ? "desce muito" : "desce"}</em>
+            <em>{!lit ? t("neutro", "neutral") : value > 0 ? (value > 1.5 ? t("sobe muito", "strongly up") : t("sobe", "up")) : value < -1.5 ? t("desce muito", "strongly down") : t("desce", "down")}</em>
           </li>
         );
       })}
@@ -81,7 +83,7 @@ export function useGlide(goal: number[] | null): number[] | null {
 export function Trace({ values, lit: [from, to], open, over, up, noun = "", className = "", onPoint, onLeave }: {
   values: number[]; lit: [number, number]; open: number; over: number | null; up: boolean; /** After the number of the peak. */ noun?: string; className?: string; onPoint: (e: React.PointerEvent<SVGElement>) => void; onLeave?: () => void;
 }) {
-  const [box, { width, height, unit }] = useSize<HTMLSpanElement>(), id = useId(), last = values.length - 1;
+  const { count } = useSay(), [box, { width, height, unit }] = useSize<HTMLSpanElement>(), id = useId(), last = values.length - 1;
   const most = Math.max(...values), top = most > 0 ? values.indexOf(most) : -1, goal = useMemo(() => { const peak = Math.max(...values, 1); return values.map((n) => n / peak); }, [values]), now = useGlide(goal);
   const plot = useMemo(() => {
     if (width < 60 || height < 24 || !now || now.length < 2) return null;
@@ -112,7 +114,7 @@ export function Trace({ values, lit: [from, to], open, over, up, noun = "", clas
 }
 
 /** What a row of lights is worth, in words. */
-export const worthOf = ({ worth }: Board, [one, many]: [string, string]) => (worth < 1 ? `${Math.round(1 / worth)} linhas = 1 ${one}` : `1 linha = ${count(worth)} ${worth === 1 ? one : many}`);
+export const worthOf = ({ t, cases }: Say, { worth }: Board) => (worth < 1 ? `${Math.round(1 / worth)} ${t("linhas", "rows")} = ${cases(1)}` : `1 ${t("linha", "row")} = ${cases(worth)}`);
 
 /** A panel of lights. The ones that are off are there too, and each layer turns some of them on. The dark between the lights is drawn once, over everything. */
 export function Lights({ panel, xs, wide, across, layers, over }: { panel: Board; xs: number[]; wide: number; across: number; layers: { name: string; bars: Bar[] }[]; over?: number | null }) {
@@ -140,17 +142,17 @@ function groups(length: number, weeks: number, room: number, least: number) {
 }
 const sumOf = (values: number[], from: number, start: number, group: number) => { let n = 0; for (let i = Math.max(from, start); i < start + group; i++) n += values[i] ?? 0; return n; };
 /** Months for up to a year or so, and years for more. */
-export function dates(first: string, from: number, length: number, room: number) {
+export function dates(monthName: Say["monthName"], first: string, from: number, length: number, room: number) {
   return length - from > 60 ? yearTicks(first, from, length, room / 60)
     : Array.from({ length: length - from }, (_, i) => from + i).filter((i) => i > from && addWeeks(first, i).slice(5, 7) !== addWeeks(first, i - 1).slice(5, 7))
         .map((i) => ({ at: i, year: monthName(Number(addWeeks(first, i).slice(5, 7)) - 1) })).filter((_, i) => i % (room < 420 ? 2 : 1) === 0);
 }
 
 /** Weeks as columns of lights. The last four complete ones are the bright ones, and those after `complete` are still filling up. */
-export function Columns({ first, values, name, weeks, complete, label, extra, noun = ["caso", "casos"], stale }: {
-  first: string; values: number[]; name: string; weeks: number; complete?: string; label: string; extra?: (index: number) => [string, string][]; /** What is counted. */ noun?: [string, string]; /** The numbers are of the place before, and the new ones are on their way. */ stale?: boolean;
+export function Columns({ first, values, weeks, complete, label, extra, stale }: {
+  first: string; values: number[]; weeks: number; complete?: string; label: string; extra?: (index: number) => [string, string][]; /** The numbers are of the place before, and the new ones are on their way. */ stale?: boolean;
 }) {
-  const [box, { width, height, unit }] = useSize<HTMLDivElement>();
+  const s = useSay(), { t, count } = s, [box, { width, height, unit }] = useSize<HTMLDivElement>();
   const { show, hide, tip } = useTip(), [over, setOver] = useState<number | null>(null);
   const length = values.length, open = complete ? weeksBetween(first, complete) : length, left = whole((Math.max(...values) >= 1000 ? 48 : 34) * unit), right = 4 * unit, room = width - left - right;
   const plot = useMemo(() => {
@@ -165,7 +167,7 @@ export function Columns({ first, values, name, weeks, complete, label, extra, no
     const tone = (start: number) => (start > open ? "open" : start + plot.group - 1 <= open - 4 ? "old" : "lit");
     return ["old", "lit", "open"].map((name) => ({ name, bars: now.flatMap((n, c) => (tone(plot.starts[c]) === name ? [{ x: plot.xs[c], from: 0, to: plot.panel.lit(n) }] : [])) }));
   }, [plot, now, open]);
-  const caption = plot ? `${plot.group > 1 ? `${plot.group} semanas por coluna, ` : ""}${worthOf(plot.panel, noun)}` : "", clear = width - right - caption.length * 5.9 * unit - 26 * unit;
+  const caption = plot ? `${plot.group > 1 ? `${plot.group} ${t("semanas por coluna", "weeks per column")}, ` : ""}${worthOf(s, plot.panel)}` : "", clear = width - right - caption.length * 5.9 * unit - 26 * unit;
   return (
     <div ref={box} className={`chart ${stale ? "stale" : ""}`}>
       {plot && (
@@ -175,12 +177,12 @@ export function Columns({ first, values, name, weeks, complete, label, extra, no
             if (c < 0 || c >= plot.columns) { hide(); return setOver(null); }
             const start = Math.max(plot.from, plot.starts[c]), last = plot.starts[c] + plot.group - 1;
             setOver(c);
-            show(e, <><TipRows title={plot.group > 1 ? `${plot.group} semanas, ${longDate(addWeeks(first, start))}` : weekTitle(addWeeks(first, start))} rows={[[name, count(plot.goal[c])], ...(plot.group === 1 ? (extra?.(start) ?? []) : [])]} />{last > open && <p>Semana ainda incompleta</p>}</>, { x: plot.xs[c], wide: plot.wide });
+            show(e, <><TipRows title={plot.group > 1 ? `${plot.group} ${t("semanas", "weeks")}, ${s.longDate(addWeeks(first, start))}` : weekTitle(s, addWeeks(first, start))} rows={[[s.casesFor(plot.goal[c]), count(plot.goal[c])], ...(plot.group === 1 ? (extra?.(start) ?? []) : [])]} />{last > open && <p>{t("Semana ainda incompleta", "Week still incomplete")}</p>}</>, { x: plot.xs[c], wide: plot.wide });
           }}>
           <Lights {...plot} layers={layers} over={over} />
-          {scaleLinear([0, topOf(plot.panel)], [0, 1]).ticks(3).filter((t) => t > 0 && Number.isInteger(t)).map((t) => <text key={t} x={left - 7 * unit} y={plot.panel.y(t)} dy="0.6em" textAnchor="end">{brief(t)}</text>)}
+          {scaleLinear([0, topOf(plot.panel)], [0, 1]).ticks(3).filter((n) => n > 0 && Number.isInteger(n)).map((n) => <text key={n} x={left - 7 * unit} y={plot.panel.y(n)} dy="0.6em" textAnchor="end">{s.brief(n)}</text>)}
           {plot.goal[plot.top] > 0 && <text className="peak" x={Math.max(left + 12 * unit, Math.min(width - 14 * unit, plot.xs[plot.top] + plot.wide / 2))} y={plot.panel.base - plot.panel.lit(plot.most) * plot.panel.pitch - 4 * unit} textAnchor="middle">{count(plot.most)}</text>}
-          {dates(first, plot.from, length, width).map((t) => ({ ...t, x: left + ((t.at - plot.starts[0]) / plot.group) * plot.step })).filter((t) => t.x < clear).map((t) => <text key={t.at} className="tick" x={t.x} y={height - 5}>{t.year}</text>)}
+          {dates(s.monthName, first, plot.from, length, width).map((d) => ({ ...d, x: left + ((d.at - plot.starts[0]) / plot.group) * plot.step })).filter((d) => d.x < clear).map((d) => <text key={d.at} className="tick" x={d.x} y={height - 5}>{d.year}</text>)}
           <text className="worth" x={width - right} y={height - 5} textAnchor="end">{caption}</text>
           <rect className="hit" x={left} y={0} width={room} height={height} />
         </svg>
@@ -209,7 +211,7 @@ function seasonsOf(outlook: Outlook, start: 1 | 10) {
 const RAYS = 15;
 /** The year as a clock, with January on top. Each week is a ray of lights: white for this season, and grey for what the one before had beyond it. */
 export const YearClock = memo(function YearClock({ outlook, start, log, name: disease, waits }: { outlook: Outlook; start: 1 | 10; log: boolean; name: string; /** The numbers are of the place before. */ waits?: boolean }) {
-  const [box, { width, height, unit }] = useSize<HTMLDivElement>();
+  const { t, count, monthName, nth } = useSay(), [box, { width, height, unit }] = useSize<HTMLDivElement>();
   const { show, hide, tip } = useTip(), [week, setWeek] = useState<number | null>(null);
   const { shown, now, largest, color, name } = useMemo(() => seasonsOf(outlook, start), [outlook, start]);
   const side = Math.min(height, width * 0.6), middle = side / 2, outer = middle - 21 * unit, inner = outer * 0.3, shift = start === 10 ? 39 : 0, step = (outer - inner) / RAYS;
@@ -224,12 +226,12 @@ export const YearClock = memo(function YearClock({ outlook, start, log, name: di
     <div ref={box} className="chart clock" aria-busy={waits}>
       {side > 60 && (
         <>
-          <svg width={side} height={side} role="img" aria-label={`${disease} por semana, ${start === 10 ? "temporada a temporada" : "ano a ano"}`} onPointerLeave={() => { hide(); setWeek(null); }}
+          <svg width={side} height={side} role="img" aria-label={`${disease} ${t("por semana", "by week")}, ${start === 10 ? t("temporada a temporada", "season by season") : t("ano a ano", "year by year")}`} onPointerLeave={() => { hide(); setWeek(null); }}
             onPointerMove={(e) => {
               const dx = e.nativeEvent.offsetX - middle, dy = e.nativeEvent.offsetY - middle;
               if (Math.hypot(dx, dy) > middle || Math.hypot(dx, dy) < inner * 0.6) { hide(); return setWeek(null); }
               const i = (Math.round(((Math.atan2(dy, dx) + Math.PI / 2 + 2 * Math.PI) / (2 * Math.PI)) * 52) + 52 - shift) % 52, rows = shown.filter(([, v]) => v[i] !== undefined).map(([s, v]): [string, string, string] => [name(s), count(v[i]), color(s)]).reverse();
-              setWeek(i); show(e, <TipRows title={`${i + 1}ª semana ${start === 10 ? "da temporada" : "do ano"}`} rows={rows} />);
+              setWeek(i); show(e, <TipRows title={`${nth(i + 1)} ${t("semana", "week")} ${start === 10 ? t("da temporada", "of the season") : t("do ano", "of the year")}`} rows={rows} />);
             }}>
             {[0, 3, 6, 9].map((n) => { const a = (n / 12) * 2 * Math.PI - Math.PI / 2, r = outer + 10 * unit; return <text key={n} x={middle + r * Math.cos(a)} y={middle + r * Math.sin(a)} dy="0.34em" textAnchor="middle">{monthName(n)}</text>; })}
             <g transform={`translate(${middle} ${middle})`} strokeDasharray={dash}>
@@ -245,8 +247,8 @@ export const YearClock = memo(function YearClock({ outlook, start, log, name: di
             {(() => { const { wide, d } = digits(String(last + 1)), size = 2.1 * unit; return <path className="digits" d={d} transform={`translate(${middle - (wide * size) / 2} ${middle - 3.5 * size}) scale(${size})`} />; })()}
           </svg>
           <div className="clock-key">
-            <h3>{start === 10 ? "Da temporada até aqui" : "Do ano até aqui"}</h3>
-            <ul>{keys.map((s) => { const v = shown.find(([q]) => q === s)![1], n = sum(v, last + 1); return <li key={s} style={{ color: color(s) }}><Num>{count(n)}</Num><span>{name(s)}{s === largest && ", a maior"}</span><i style={{ width: `${Math.max(1.5, (n / most) * 100)}%` }} /></li>; })}</ul>
+            <h3>{start === 10 ? t("Da temporada até aqui", "The season so far") : t("Do ano até aqui", "The year so far")}</h3>
+            <ul>{keys.map((s) => { const v = shown.find(([q]) => q === s)![1], n = sum(v, last + 1); return <li key={s} style={{ color: color(s) }}><Num>{count(n)}</Num><span>{name(s)}{s === largest && t(", a maior", ", the largest")}</span><i style={{ width: `${Math.max(1.5, (n / most) * 100)}%` }} /></li>; })}</ul>
           </div>
         </>
       )}
@@ -258,19 +260,20 @@ export const YearClock = memo(function YearClock({ outlook, start, log, name: di
 
 /** What the forecast said, as a frame, and what happened, as a pixel. Inside the frame, the chance was right. */
 export function Honesty({ bands }: { bands: { said: number; happened: number; examples: number }[] }) {
+  const { t, count } = useSay();
   const { show, hide, tip } = useTip();
   return (
     <div className="honesty" onPointerLeave={hide}>
       <ul>
         {bands.map(({ said, happened, examples }) => (
-          <li key={said} onPointerMove={(e) => show(e, <TipRows title={`${count(examples)} previsões`} rows={[["Chance prevista, em média", `${Math.round(said * 100)}%`], ["Aconteceu", `${Math.round(happened * 100)}%`]]} />)}>
+          <li key={said} onPointerMove={(e) => show(e, <TipRows title={`${count(examples)} ${t("previsões", "forecasts")}`} rows={[[t("Chance prevista, em média", "Forecast chance, on average"), `${Math.round(said * 100)}%`], [t("Aconteceu", "Happened"), `${Math.round(happened * 100)}%`]]} />)}>
             <span>{Math.round(said * 100)}%</span>
             <div><i className="thread" style={{ left: `${Math.min(said, happened) * 100}%`, width: `${Math.abs(said - happened) * 100}%` }} /><i className="said" style={{ left: `${said * 100}%` }} /><i className="happened" style={{ left: `${happened * 100}%` }} /></div>
             <b>{Math.round(happened * 100)}%</b>
           </li>
         ))}
       </ul>
-      <p className="honesty-key"><span><i className="said" />A previsão dizia</span><span><i className="happened" />Aconteceu</span></p>
+      <p className="honesty-key"><span><i className="said" />{t("A previsão dizia", "The forecast said")}</span><span><i className="happened" />{t("Aconteceu", "Happened")}</span></p>
       {tip}
     </div>
   );
@@ -284,15 +287,15 @@ export function Fifty({ part, label }: { part: number; label: string }) {
 
 /** The last six years in months, one light each, so that the seasons line up. */
 export function MonthGrid({ first, cases, lastComplete, waits }: { first: string; cases: number[]; lastComplete: string; /** The numbers are of the place before. */ waits?: boolean }) {
-  const { show, hide, tip } = useTip(), months = useMemo(() => monthsOf(first, cases, lastComplete), [first, cases, lastComplete]);
-  const last = Number(months.at(-1)!.key.slice(0, 4)), years = Array.from({ length: 6 }, (_, i) => last - i), found = new Map(months.map((m) => [m.key, m])), recent = months.filter((m) => Number(m.key.slice(0, 4)) > last - 6), bands = heatBands(recent.map((m) => m.cases));
+  const s = useSay(), { count, monthName } = s, { show, hide, tip } = useTip(), months = useMemo(() => monthsOf(first, cases, lastComplete), [first, cases, lastComplete]);
+  const last = Number(months.at(-1)!.key.slice(0, 4)), years = Array.from({ length: 6 }, (_, i) => last - i), found = new Map(months.map((m) => [m.key, m])), recent = months.filter((m) => Number(m.key.slice(0, 4)) > last - 6), bands = heatBands(s, recent.map((m) => m.cases));
   return (
     <div className="month-grid" aria-busy={waits} onPointerLeave={hide}>
       <span />{Array.from({ length: 12 }, (_, i) => <span key={i}>{monthName(i)[0]}</span>)}<span>Total</span>
       {years.map((y) => (
         <Fragment key={y}>
           <span>{y}</span>
-          {Array.from({ length: 12 }, (_, i) => { const m = found.get(`${y}-${String(i + 1).padStart(2, "0")}`); return <i key={i} className={m && !m.whole ? "part" : ""} style={{ background: m ? band(bands, m.cases).color : undefined }} onPointerMove={(e) => { if (!m) hide(); else show(e, <TipRows title={`${monthName(i)} ${y}`} rows={[["Casos", count(m.cases)]]} />); }} />; })}
+          {Array.from({ length: 12 }, (_, i) => { const m = found.get(`${y}-${String(i + 1).padStart(2, "0")}`); return <i key={i} className={m && !m.whole ? "part" : ""} style={{ background: m ? band(bands, m.cases).color : undefined }} onPointerMove={(e) => { if (!m) hide(); else show(e, <TipRows title={`${monthName(i)} ${y}`} rows={[[s.casesFor(m.cases), count(m.cases)]]} />); }} />; })}
           <b>{count(recent.filter((m) => m.key.startsWith(String(y))).reduce((sum, m) => sum + m.cases, 0))}</b>
         </Fragment>
       ))}

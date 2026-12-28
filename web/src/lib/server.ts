@@ -78,11 +78,11 @@ export async function readSnapshot(): Promise<Snapshot> {
     },
   });
   const municipalities = places.map((p) => ({
-    id: p.id as number, name: p.name as string, within: `Região de ${regionName.get(p.region_id)}`, region: p.region_id as number, macroregion: p.macroregion as string,
+    id: p.id as number, name: p.name as string, within: regionName.get(p.region_id)!, region: p.region_id as number, macroregion: p.macroregion as string,
     people: p.population as number, altitude: Math.round(p.altitude),
   }));
   const regions = [...members].sort(([a], [b]) => a - b).map(([id, list]) => ({
-    id, name: regionName.get(id)!, within: `R${String(id % 1000).padStart(2, "0")} · ${list[0].macroregion}`, region: id, macroregion: list[0].macroregion as string,
+    id, name: regionName.get(id)!, within: `R${String(id % 1000).padStart(2, "0")}`, region: id, macroregion: list[0].macroregion as string,
     people: sum(list.map((p) => p.population)), altitude: null,
   }));
 

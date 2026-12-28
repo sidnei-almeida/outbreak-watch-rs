@@ -1,11 +1,11 @@
 "use client";
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { count, percent } from "@/lib/format";
 import { onScale } from "@/lib/scales";
 import type { Grade, Place } from "@/lib/situation";
 import { Mark } from "./Alerts";
 import { Gauge, Move } from "./brand";
+import { useSay } from "./Say";
 import { Scroll } from "./Scroll";
 import { finder, match, Search, steps } from "./Table";
 import { Panel, Segmented } from "./ui";
@@ -19,13 +19,13 @@ const VALUE: Record<Exclude<Order, "name">, (p: Place) => number> = { chance: (p
 type TileProps = { place: Place; grade?: Grade; /** The city inside it that the search found. */ inside?: string; on: boolean; /** The chance is the one of its region. */ lent?: boolean; onSelect: (id: number) => void };
 /** One place in a block: who it is, how likely, how many cases and where they are going. Choosing one draws two blocks again, not all 497. */
 export const Tile = memo(function Tile({ place: p, grade, inside, on, lent, onSelect }: TileProps) {
-  const [now, before] = p.tally;
+  const [now, before] = p.tally, { t, cases, percent } = useSay();
   return (
     <button type="button" className="tile" aria-pressed={on} onClick={() => onSelect(p.id)}>
       <b>{grade && <Mark grade={grade} size={11} />}<span>{p.name}</span></b>
-      <strong>{lent && <i>região </i>}{p.chance === null ? "–" : percent(p.chance)}</strong>
-      <small>{inside ? `inclui ${inside}` : p.within.replace("Região de ", "")}</small>
-      <em>{now || before ? <>{count(now)} {now === 1 ? "caso" : "casos"}<Move now={now} before={before} /></> : "sem casos"}</em>
+      <strong>{lent && <i>{t("região", "region")} </i>}{p.chance === null ? "–" : percent(p.chance)}</strong>
+      <small>{inside ? `${t("inclui", "includes")} ${inside}` : p.short}</small>
+      <em>{now || before ? <>{cases(now)}<Move now={now} before={before} /></> : t("sem casos", "no cases")}</em>
       <Gauge part={onScale(p.chance ?? 0)} steps={40} heat />
     </button>
   );
@@ -35,7 +35,7 @@ export const Tile = memo(function Tile({ place: p, grade, inside, on, lent, onSe
 export const Ranking = memo(function Ranking({ title, note, places, grades, lent, selected, onSelect }: {
   title: string; note: string; places: Place[]; /** The alert of each place, by its id. */ grades: Map<number, Grade>; lent: boolean; selected: number | null; onSelect: (id: number) => void;
 }) {
-  const [query, setQuery] = useState(""), [order, setOrder] = useState<Order>(lent ? "cases" : "chance"), list = useRef<HTMLDivElement>(null);
+  const { t } = useSay(), [query, setQuery] = useState(""), [order, setOrder] = useState<Order>(lent ? "cases" : "chance"), list = useRef<HTMLDivElement>(null);
   const shown = useMemo(() => {
     const named = finder(query), byName = (a: Place, b: Place) => a.name.localeCompare(b.name, "pt-BR"), value = order === "name" ? null : VALUE[order];
     return places.filter((p) => match(p, query)).sort((a, b) => {
@@ -55,10 +55,10 @@ export const Ranking = memo(function Ranking({ title, note, places, grades, lent
   return (
     <Panel title={title} className="ranking" note={note}>
       <Search value={query} onChange={setQuery} found={shown.length} of={places.length} onEnter={() => { if (query && shown[0]) onSelect(shown[0].id); }} />
-      <Segmented label="Ordem" value={order} options={[["chance", lent ? "Chance da região" : "Chance"], ["cases", "Casos"], ["moved", "Variação"], ["name", "A a Z"]]} onChange={(o) => { setOrder(o); list.current?.scrollTo({ top: 0 }); }} />
+      <Segmented label={t("Ordem", "Order")} value={order} options={[["chance", lent ? t("Chance da região", "Regional chance") : "Chance"], ["cases", t("Casos", "Cases")], ["moved", t("Variação", "Change")], ["name", t("A a Z", "A to Z")]]} onChange={(o) => { setOrder(o); list.current?.scrollTo({ top: 0 }); }} />
       <Scroll view={list}>
         <ul className="tiles" onKeyDown={steps}>{shown.map((p) => <li key={p.id} data-row={p.id}><Tile place={p} grade={grades.get(p.id)} inside={match(p, query)?.inside} on={p.id === selected} lent={lent} onSelect={onSelect} /></li>)}</ul>
-        {!shown.length && <p className="empty">Nenhum local com esse nome.</p>}
+        {!shown.length && <p className="empty">{t("Nenhum local com esse nome.", "No place by that name.")}</p>}
       </Scroll>
     </Panel>
   );
