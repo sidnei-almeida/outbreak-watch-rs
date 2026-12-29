@@ -150,19 +150,10 @@ Covid and chikungunya ask for 30% instead of 20%, because they were right too se
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A[InfoDengue] --> S[sources.py<br>only what changed]
-    B[Ministry of Health] --> S
-    C[IBGE, NASA, NOAA,<br>Open-Meteo] --> S
-    S --> D[clean.py, places.py<br>dates, places, delays]
-    D --> E[forecast.py<br>dengue]
-    D --> F[regional.py<br>six other diseases]
-    E --> G[load.py<br>one transaction]
-    F --> G
-    G --> H[(Postgres<br>on Neon)]
-    H --> I[Next.js dashboard]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/how-dark.png">
+  <img src="docs/how-light.png" alt="InfoDengue, the Ministry of Health, IBGE, NASA, NOAA and Open-Meteo are downloaded by sources.py and cleaned by clean.py and places.py. The dengue forecast is made by forecast.py and the other six by regional.py. load.py writes them to Postgres on Neon, which the Next.js dashboard reads." width="100%">
+</picture>
 
 - **Fresh twice a week.** A [scheduled job](.github/workflows/update-data.yml) downloads, cleans, trains and loads everything on Tuesdays and Fridays. The dashboard reads the database at most once an hour, with no new deploy.
 - **Forecasts are never rewritten.** What was published for a week stays as it was, so it can be judged later.
